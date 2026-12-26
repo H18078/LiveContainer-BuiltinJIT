@@ -19,6 +19,9 @@ enum LCAppCardLayout {
 
 protocol LCAppBannerDelegate {
     func removeApp(app: LCAppModel)
+    /// Asks the list to confirm and do the uninstall (the confirm sheet is
+    /// hosted above the rows, so it stays up while the row goes).
+    func requestUninstall(app: LCAppModel)
     func installMdm(data: Data)
     func openNavigationView(view: AnyView)
     func promptForGeneratedIconStyle() async -> GeneratedIconStyle?
@@ -35,8 +38,6 @@ struct LCAppBanner: View {
 
     @State private var errorMessage = ""
     @State private var errorShown = false
-    @State private var confirmUninstall = false
-    @State private var confirmDeleteData = false
     @State private var shareFile: LCShareFile?
     @State private var copiedShown = false
 
@@ -54,30 +55,6 @@ struct LCAppBanner: View {
             }
         }
         .contextMenu { menu }
-        .confirmSheet(
-            isPresented: $confirmUninstall,
-            inline: true,
-            systemImage: "trash",
-            title: "lc.appBanner.confirmUninstallTitle".loc,
-            message: "lc.appBanner.confirmUninstallMsg %@".localizeWithFormat(model.displayName),
-            confirmTitle: "lc.appBanner.uninstall".loc,
-            cancelTitle: "lc.common.cancel".loc,
-            isDestructive: true
-        ) {
-            await performUninstall()
-        }
-        .confirmSheet(
-            isPresented: $confirmDeleteData,
-            inline: true,
-            systemImage: "folder.badge.minus",
-            title: "lc.appBanner.deleteDataTitle".loc,
-            message: "lc.appBanner.deleteDataMsg %@".localizeWithFormat(model.displayName),
-            confirmTitle: "lc.common.delete".loc,
-            cancelTitle: "lc.common.no".loc,
-            isDestructive: true
-        ) {
-            deleteAppData()
-        }
         .toast(isPresented: $copiedShown, message: "lc.appBanner.copyLaunchUrl".loc, systemImage: "link", style: .success, duration: 2)
         .alert("lc.common.error".loc, isPresented: $errorShown) {
             Button("lc.common.ok".loc, role: .cancel) {}
@@ -97,30 +74,20 @@ struct LCAppBanner: View {
             if model.uiIsShared {
                 SwipeActionRow(id: model.bundleIdentifier, trailing: [
                     .init("lc.tabView.settings".loc, systemImage: "gear", tint: LCTheme.ink) { openSettings() }
-                ], background: .clear) {
+                ], background: LCTheme.surface) {
                     listCardContent
                 }
             } else {
                 SwipeActionRow(id: model.bundleIdentifier, trailing: [
                     .init("lc.tabView.settings".loc, systemImage: "gear", tint: LCTheme.ink) { openSettings() },
                     .init("lc.appBanner.uninstall".loc, systemImage: "trash", tint: LCTheme.destructive, role: .destructive) {
-                        confirmUninstall = true
+                        delegate.requestUninstall(app: model)
                     }
-                ], background: .clear) {
+                ], background: LCTheme.surface) {
                     listCardContent
                 }
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: LCTheme.cardRadius, style: .continuous)
-                .fill(LCTheme.surface)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: LCTheme.cardRadius, style: .continuous))
-        .shadow(color: Color.black.opacity(0.05), radius: 12, x: 0, y: 5)
-        .overlay(
-            RoundedRectangle(cornerRadius: LCTheme.cardRadius, style: .continuous)
-                .stroke(LCTheme.separator, lineWidth: 0.5)
-        )
         .onTapGesture(count: 2) { openSettings() }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: Text("lc.tabView.settings".loc)) { openSettings() }
@@ -361,7 +328,7 @@ struct LCAppBanner: View {
         if !model.uiIsShared {
             Divider()
             Button(role: .destructive) {
-                confirmUninstall = true
+                delegate.requestUninstall(app: model)
             } label: {
                 Label("lc.appBanner.uninstall".loc, systemImage: "trash")
             }
@@ -406,32 +373,6 @@ struct LCAppBanner: View {
         guard let folderName = model.uiSelectedContainer?.folderName,
               let url = URL(string: "shareddocuments://\(LCPath.dataPath.path)/\(folderName)") else { return }
         UIApplication.shared.open(url)
-    }
-
-    private func performUninstall() async {
-        let containers = model.appInfo.containers
-        do {
-            guard let bundlePath = model.appInfo.bundlePath() else { throw CocoaError(.fileNoSuchFile) }
-            try FileManager.default.removeItem(atPath: bundlePath)
-            await MainActor.run { delegate.removeApp(app: model) }
-            if !containers.isEmpty {
-                // Let the first card finish leaving before asking about data.
-                try? await Task.sleep(for: .milliseconds(550))
-                await MainActor.run { confirmDeleteData = true }
-            }
-        } catch {
-            await MainActor.run { showError(error.localizedDescription) }
-        }
-    }
-
-    private func deleteAppData() {
-        let fileManager = FileManager.default
-        for container in model.appInfo.containers {
-            let dataUUID = container.folderName
-            try? fileManager.removeItem(at: LCPath.dataPath.appendingPathComponent(dataUUID))
-            LCUtils.removeAppKeychain(dataUUID: dataUUID)
-            DataManager.shared.model.appDataFolderNames.removeAll { $0 == dataUUID }
-        }
     }
 
     private func copyLaunchUrl() {

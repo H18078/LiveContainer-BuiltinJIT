@@ -83,6 +83,13 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     
     @State private var isViewAppeared = false
 
+    /// The app the uninstall / delete-data confirm sheet is about. Hosted here,
+    /// above the rows: a row's own view is gone by the time its sheet is done.
+    @State private var uninstallTarget: LCAppModel?
+    @State private var deleteDataTarget: LCAppModel?
+    /// Set once the app is removed: its data is asked about when the sheet closes.
+    @State private var pendingDeleteDataApp: LCAppModel?
+
     /// The list/grid toggle's choice (SwiftPieces ViewToggle), kept in the app group.
     @AppStorage("LCAppListGridLayout", store: LCUtils.appGroupUserDefault) private var gridLayout = false
     private var layoutBinding: Binding<ViewToggleLayout> {
@@ -121,7 +128,28 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             }
         }
     }
-    
+
+    /// Drives the uninstall sheet. When the sheet closes (its Done state, a
+    /// cancel or a drag away) the target is cleared; after an uninstall the
+    /// delete-data sheet follows a beat later, so it presents on its own.
+    private var uninstallConfirmShown: Binding<Bool> {
+        Binding(get: { uninstallTarget != nil }, set: { shown in
+            guard !shown else { return }
+            uninstallTarget = nil
+            guard let app = pendingDeleteDataApp else { return }
+            pendingDeleteDataApp = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                deleteDataTarget = app
+            }
+        })
+    }
+
+    private var deleteDataConfirmShown: Binding<Bool> {
+        Binding(get: { deleteDataTarget != nil }, set: { shown in
+            if !shown { deleteDataTarget = nil }
+        })
+    }
+
     init() {
         _installOptions = State(initialValue: [])
     }
@@ -273,6 +301,28 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
         }
         .sheet(isPresented: $customSortViewPresent) {
             LCCustomSortView()
+        }
+        .confirmSheet(
+            isPresented: uninstallConfirmShown,
+            systemImage: "trash",
+            title: "lc.appBanner.confirmUninstallTitle".loc,
+            message: "lc.appBanner.confirmUninstallMsg %@".localizeWithFormat(uninstallTarget?.displayName ?? ""),
+            confirmTitle: "lc.appBanner.uninstall".loc,
+            cancelTitle: "lc.common.cancel".loc,
+            isDestructive: true
+        ) {
+            await performUninstall()
+        }
+        .confirmSheet(
+            isPresented: deleteDataConfirmShown,
+            systemImage: "folder.badge.minus",
+            title: "lc.appBanner.deleteDataTitle".loc,
+            message: "lc.appBanner.deleteDataMsg %@".localizeWithFormat(deleteDataTarget?.displayName ?? ""),
+            confirmTitle: "lc.common.delete".loc,
+            cancelTitle: "lc.common.no".loc,
+            isDestructive: true
+        ) {
+            deleteAppData()
         }
         .onAppear() {
             // Every app's model gets its delegate here: the JIT launch, the
@@ -1024,6 +1074,43 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
         
     }
     
+    func requestUninstall(app: LCAppModel) {
+        uninstallTarget = app
+    }
+
+    /// The uninstall sheet's confirm: deletes the app's bundle and takes it off
+    /// the list. Its data is asked about once the sheet has closed
+    /// (`pendingDeleteDataApp`).
+    private func performUninstall() async {
+        guard let app = uninstallTarget else { return }
+        let containers = app.appInfo.containers
+        do {
+            guard let bundlePath = app.appInfo.bundlePath() else { throw CocoaError(.fileNoSuchFile) }
+            try FileManager.default.removeItem(atPath: bundlePath)
+            await MainActor.run {
+                removeApp(app: app)
+                if !containers.isEmpty { pendingDeleteDataApp = app }
+            }
+        } catch {
+            await MainActor.run {
+                errorInfo = error.localizedDescription
+                errorShow = true
+            }
+        }
+    }
+
+    /// The delete-data sheet's confirm.
+    private func deleteAppData() {
+        guard let app = deleteDataTarget else { return }
+        let fileManager = FileManager.default
+        for container in app.appInfo.containers {
+            let dataUUID = container.folderName
+            try? fileManager.removeItem(at: LCPath.dataPath.appendingPathComponent(dataUUID))
+            LCUtils.removeAppKeychain(dataUUID: dataUUID)
+            DataManager.shared.model.appDataFolderNames.removeAll { $0 == dataUUID }
+        }
+    }
+
     func removeApp(app: LCAppModel) {
         DispatchQueue.main.async {
             sharedModel.apps.removeAll { now in

@@ -4,9 +4,10 @@
 # certificate (AltStore / SideStore / Feather / …) and install it.
 name: Build Standalone IPA
 
+# Started by hand only (Actions > Run workflow, or the API): a push does not
+# build. Ask before building.
+
 on:
-  push:
-    branches: [main, master]
   workflow_dispatch:
 
 permissions:

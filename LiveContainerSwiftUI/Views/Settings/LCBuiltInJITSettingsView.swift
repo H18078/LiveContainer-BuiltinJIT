@@ -20,10 +20,6 @@ struct LCBuiltInJITSettingsView: View {
 
     @State private var tunnel: LCBuiltInJIT.Tunnel? = nil
     @State private var checkingTunnel = false
-    /// The loopback endpoint as typed: the address ("" = 10.7.0.1) and the
-    /// port ("" = auto).
-    @State private var deviceIPText = ""
-    @State private var portText = ""
 
     @State private var preparing = false
     /// nil until the helper answered this launch: not prepared yet.
@@ -80,30 +76,6 @@ struct LCBuiltInJITSettingsView: View {
                     LCRowGroup {
                         statusRow(ok: tunnelStatus.ok, unknown: tunnelStatus.unknown,
                                   title: "lc.jit.builtin.status".loc, value: tunnelStatus.text)
-                        LCDivider(leadingInset: LCTheme.cardPadding)
-                        LCRow(title: "lc.jit.builtin.address".loc) {
-                            TextField("10.7.0.1", text: $deviceIPText)
-                                .multilineTextAlignment(.trailing)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .keyboardType(.numbersAndPunctuation)
-                                .font(.subheadline.monospacedDigit())
-                                .onChange(of: deviceIPText) { _, newValue in
-                                    LCBuiltInJIT.setDeviceIP(newValue)
-                                    Task { await checkTunnel() }
-                                }
-                        }
-                        LCDivider(leadingInset: LCTheme.cardPadding)
-                        LCRow(title: "lc.jit.builtin.port".loc) {
-                            TextField("lc.jit.builtin.portAuto".loc, text: $portText)
-                                .multilineTextAlignment(.trailing)
-                                .keyboardType(.numberPad)
-                                .font(.subheadline.monospacedDigit())
-                                .onChange(of: portText) { _, newValue in
-                                    LCBuiltInJIT.setConfiguredPort(newValue)
-                                    Task { await checkTunnel() }
-                                }
-                        }
                         LCDivider(leadingInset: LCTheme.cardPadding)
                         Button {
                             Task { await checkTunnel() }
@@ -193,8 +165,6 @@ struct LCBuiltInJITSettingsView: View {
         .onAppear {
             pairingImported = LCBuiltInJIT.hasPairing
             launchDiag = (UserDefaults.standard.array(forKey: "LCBuiltInJITDiag") as? [String]) ?? []
-            deviceIPText = UserDefaults.standard.string(forKey: LCBuiltInJIT.deviceIPKey) ?? ""
-            portText = LCBuiltInJIT.configuredPort.map { String($0) } ?? ""
         }
         .task {
             await checkTunnel()
@@ -259,11 +229,7 @@ struct LCBuiltInJITSettingsView: View {
         if checkingTunnel && tunnel == nil { return (false, true, "lc.jit.builtin.checking".loc) }
         if let tunnel = tunnel {
             switch tunnel {
-            case .up:
-                if let name = LCBuiltInJIT.tunnelInterfaceName(for: LCBuiltInJIT.deviceIP) {
-                    return (true, false, "lc.jit.builtin.connectedVia %@".localizeWithFormat(name))
-                }
-                return (true, false, "lc.jit.builtin.connected".loc)
+            case .up: return (true, false, "lc.jit.builtin.connected".loc)
             case .localNetworkDenied: return (false, false, "lc.jit.builtin.localNetworkOff".loc)
             case .listenerClosedOnMobileData: return (false, false, "lc.jit.builtin.mobileDataState".loc)
             case .notThroughTunnel: return (false, false, "lc.jit.builtin.notThroughVPN".loc)
