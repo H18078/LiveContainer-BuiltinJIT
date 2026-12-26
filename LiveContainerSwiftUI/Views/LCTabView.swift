@@ -21,79 +21,52 @@ struct LCTabView: View {
 
     let pub = NotificationCenter.default.publisher(for: UIScene.didDisconnectNotification)
     
-    /// The dock in LiveContainer's colours: the selected bubble floods with the
-    /// accent and its symbol turns white, the others stay a clear dark grey.
-    private static let dockStyle = FloatingDock.Style(
-        surface: LCTheme.surface,
-        indicator: LCTheme.accent,
-        selectedInk: LCTheme.onAccent,
-        inactive: Color(light: 0x4A4A4A, dark: 0xC8C8C8),
-        badge: LCTheme.accent
-    )
-
-    /// The tabs the dock shows, in order: the sources and tweaks tabs need the
-    /// primary LiveContainer (multiLCStatus 2 hides them).
-    private var tabOrder: [LCTabIdentifier] {
-        if sharedModel.multiLCStatus == 2 { return [.apps, .settings] }
-        return [.sources, .apps, .tweaks, .settings]
-    }
-
-    /// One tab's page: visible, hittable and readable by VoiceOver only while
-    /// it is the selected tab.
-    @ViewBuilder
-    private func tabPage<Content: View>(_ content: Content, tab: LCTabIdentifier) -> some View {
-        let active = sharedModel.selectedTab == tab
-        content
-            .opacity(active ? 1 : 0)
-            .allowsHitTesting(active)
-            .accessibilityHidden(!active)
-            .zIndex(active ? 1 : 0)
-    }
-
-    private func dockItem(_ tab: LCTabIdentifier) -> FloatingDock.Item {
-        switch tab {
-        case .sources: return .init("lc.tabView.sources".loc, systemImage: "books.vertical.fill")
-        case .apps: return .init("lc.tabView.apps".loc, systemImage: "square.stack.3d.up.fill")
-        case .tweaks: return .init("lc.tabView.tweaks".loc, systemImage: "wrench.and.screwdriver.fill")
-        case .settings: return .init("lc.tabView.settings".loc, systemImage: "gearshape.fill")
-        }
-    }
-
-    /// The dock's selection, mapped onto the shared tab state (the dock
-    /// indexes the tabs it shows, not every case of the enum).
-    private var dockSelection: Binding<Int> {
-        Binding(
-            get: { tabOrder.firstIndex(of: sharedModel.selectedTab) ?? (tabOrder.count > 1 ? 1 : 0) },
-            set: { index in
-                guard tabOrder.indices.contains(index) else { return }
-                sharedModel.selectedTab = tabOrder[index]
+    /// The tabs, in order: the sources and tweaks tabs need the primary
+    /// LiveContainer (multiLCStatus 2 hides them). The bar is the system's own
+    /// TabView bar (Liquid Glass on iOS 26), tinted with the app's accent.
+    private var tabs: some View {
+        TabView(selection: $sharedModel.selectedTab) {
+            if sharedModel.multiLCStatus != 2 {
+                LCSourcesView()
+                    .tabItem {
+                        Label("lc.tabView.sources".loc, systemImage: "books.vertical.fill")
+                    }
+                    .tag(LCTabIdentifier.sources)
             }
-        )
+            LCAppListView()
+                .tabItem {
+                    Label("lc.tabView.apps".loc, systemImage: "square.stack.3d.up.fill")
+                }
+                .tag(LCTabIdentifier.apps)
+            if sharedModel.multiLCStatus != 2 {
+                LCTweaksView()
+                    .tabItem {
+                        Label("lc.tabView.tweaks".loc, systemImage: "wrench.and.screwdriver.fill")
+                    }
+                    .tag(LCTabIdentifier.tweaks)
+            }
+            LCSettingsView()
+                .tabItem {
+                    Label("lc.tabView.settings".loc, systemImage: "gearshape.fill")
+                }
+                .tag(LCTabIdentifier.settings)
+        }
+        // The theme colour for the selected tab.
+        .tint(LCTheme.accent)
+        .lcPageBackground()
     }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            // Every tab stays mounted (its navigation stack, scroll position and
-            // state survive switches); only the selected one is visible. No
-            // TabView: its hidden bar fought the floating dock and lost the tab
-            // content after a scene change.
-            ZStack {
-                if sharedModel.multiLCStatus != 2 {
-                    tabPage(LCSourcesView(), tab: .sources)
-                    tabPage(LCTweaksView(), tab: .tweaks)
-                }
-                tabPage(LCAppListView(), tab: .apps)
-                tabPage(LCSettingsView(), tab: .settings)
+        Group {
+            if #available(iOS 26.0, *) {
+                // The native Liquid Glass tab bar, tucked out of the way as the page scrolls down.
+                tabs.tabBarMinimizeBehavior(.onScrollDown)
+            } else {
+                tabs
             }
-            .downloadAlert(helper: downloadHelper)
-            .environmentObject(downloadHelper)
-
-            // Always there, as the original tab bar was.
-            FloatingDock(items: tabOrder.map(dockItem), selection: dockSelection, style: Self.dockStyle)
-                .padding(.bottom, LCTheme.s1)
-                .accessibilitySortPriority(1)
         }
-        .lcPageBackground()
+        .downloadAlert(helper: downloadHelper)
+        .environmentObject(downloadHelper)
         .alert("lc.common.error".loc, isPresented: $errorShow){
             Button("lc.common.ok".loc, action: {
             })
