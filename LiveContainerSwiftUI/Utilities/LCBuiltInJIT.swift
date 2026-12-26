@@ -58,9 +58,12 @@ enum LCBuiltInJIT {
         return stored
     }
 
-    /// Stores the loopback address from Settings (empty clears it).
+    /// Stores the loopback address from Settings (empty clears it). A change
+    /// forgets the resolved port: the next probe resolves it again.
     static func setDeviceIP(_ text: String) {
-        UserDefaults.standard.set(text.trimmingCharacters(in: .whitespacesAndNewlines), forKey: deviceIPKey)
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed != (UserDefaults.standard.string(forKey: deviceIPKey) ?? "") else { return }
+        UserDefaults.standard.set(trimmed, forKey: deviceIPKey)
         forgetResolvedPort()
     }
 
@@ -78,11 +81,17 @@ enum LCBuiltInJIT {
         return UInt16(port)
     }
 
-    /// Stores the port from Settings: empty, zero or out of range clears it (Auto).
+    /// Stores the port from Settings: empty, zero or out of range clears it
+    /// (Auto). A change forgets the resolved port.
     static func setConfiguredPort(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
+        let port: Int? = {
+            guard let value = Int(trimmed), value > 0, value <= 65535 else { return nil }
+            return value
+        }()
+        guard port != (UserDefaults.standard.object(forKey: portKey) as? Int) else { return }
         forgetResolvedPort()
-        guard let port = Int(trimmed), port > 0, port <= 65535 else {
+        guard let port else {
             UserDefaults.standard.removeObject(forKey: portKey)
             return
         }
@@ -203,17 +212,19 @@ enum LCBuiltInJIT {
     }
 
     /// The Remote Pairing port: the one set in Settings; else the one this
-    /// iPhone advertises on `_remotepairing._tcp` (its loopback one first);
-    /// else 49152. Resolved once per run: the listener keeps its port until
-    /// the iPhone restarts.
+    /// iPhone advertises on `_remotepairing._tcp` (its loopback one first),
+    /// remembered for this run: the listener keeps its port until the iPhone
+    /// restarts; else 49152. That fallback is not remembered, so a later look
+    /// can still find an advert that wasn't there before (after Wi-Fi joins).
     static func resolvedPort(timeout: TimeInterval = 2) async -> UInt16 {
         if let configured = configuredPort { return configured }
         if let cached = cachedResolvedPort { return cached }
-        let discovered: UInt16 = await withCheckedContinuation { continuation in
+        let discovered: UInt16? = await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(returning: RemotePairingPortResolver.resolve(fallback: 49152, timeout: timeout))
+                continuation.resume(returning: RemotePairingPortResolver.resolve(timeout: timeout))
             }
         }
+        guard let discovered else { return 49152 }
         return storeResolvedPort(discovered)
     }
 
@@ -519,8 +530,9 @@ enum LCBuiltInJIT {
 
 /// Finds the port this iPhone's Remote Pairing listener is on: the
 /// `_remotepairing._tcp` service it advertises on the local network, the one
-/// on the loopback interface when there is one. Falls back to 49152, the port
-/// iOS usually hands out first. Same approach as StikJIT's resolver.
+/// on the loopback interface when there is one. Nil when no advert answered in
+/// time (the caller falls back to 49152, the port iOS usually hands out
+/// first). Same approach as StikJIT's resolver.
 private final class RemotePairingPortResolver {
     private let queue = DispatchQueue(label: "com.kdt.livecontainer.jit.port-resolver")
     private let completion = DispatchSemaphore(value: 0)
@@ -531,13 +543,13 @@ private final class RemotePairingPortResolver {
     private var resolvedPort: UInt16?
     private var finished = false
 
-    static func resolve(fallback: UInt16, timeout: TimeInterval) -> UInt16 {
+    static func resolve(timeout: TimeInterval) -> UInt16? {
         let worker = RemotePairingPortResolver()
         worker.queue.async { worker.start() }
         _ = worker.completion.wait(timeout: .now() + max(timeout, 0.1))
         return worker.queue.sync {
             worker.finish()
-            return worker.resolvedPort ?? fallback
+            return worker.resolvedPort
         }
     }
 
