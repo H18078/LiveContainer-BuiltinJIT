@@ -29,10 +29,15 @@ No StikDebug app is needed for this path.
 - `get-task-allow` on LiveContainer, as with any sideload (development
   signing has it).
 - Developer Mode on.
-- [LocalDevVPN](https://apps.apple.com/app/localdevvpn/id6755608044) (App
-  Store, free) installed and connected: StikJIT reaches this iPhone's own
-  Remote Pairing service through its loopback tunnel (10.7.0.1:49152).
-  Allow Local Network access for LiveContainer.
+- A VPN whose local loopback carries traffic back to this iPhone, turned on:
+  StikJIT reaches this iPhone's own Remote Pairing service through it
+  (10.7.0.1 by default; LocalDevVPN, where it is still installed, also
+  does). The address and the port are under Settings > JIT > Built-in
+  StikJIT > Loopback VPN; with the port left on Auto it is found over
+  Bonjour (`_remotepairing._tcp`), falling back to 49152. Allow Local
+  Network access for LiveContainer.
+  On mobile data without Wi-Fi, iOS keeps that port closed: turn on Airplane
+  Mode with the loopback up, then come back (StikJIT's own instructions).
 - A pairing file: StikDebug's, or one made with `idevice_pair` on a computer.
 - iOS 26 and later: LiveContainer still needs its JIT-less certificate
   (Settings > Import Certificate), as for every way of running guest apps.
@@ -45,11 +50,15 @@ No StikDebug app is needed for this path.
 2. Settings > JIT > **JIT Enabler**: *Built-in StikJIT (beta)*.
 3. **Import Pairing File…** and pick the pairing file. It is kept in
    LiveContainer's container at `Library/StikJIT/pairingFile.plist`.
-4. Connect LocalDevVPN (it comes back to LiveContainer); **Check LocalDevVPN**
-   should say *Connected*.
-5. **Prepare JIT** once: the helper reaches the device through the tunnel and
-   downloads and mounts Apple's developer disk image (needs network the first
-   time; cached in the helper's `Library/StikJIT`). Next to the result, the
+4. Turn on the VPN's local loopback; **Check Connection** should say
+   *Connected* (it names the tunnel interface, e.g. *Connected (utun6)*). If
+   it doesn't, check the **Loopback Address** (10.7.0.1 by default) and
+   **Port** (Auto: found over Bonjour, else 49152) in that section.
+5. **Prepare JIT** once (when the iPhone doesn't already have the developer
+   disk image: the page shows *Mounted* and the button turns into *Recheck*):
+   the helper reaches the device through the loopback and downloads and
+   mounts Apple's developer disk image (needs network the first time; cached in
+   the helper's `Library/StikJIT`). Next to the result, the
    page shows **TXM / SPTM** (*Present*, *Not Present*, *Unknown*: from
    `StikJIT.isTXMPresent` in the helper) and the **DDI Cache** (how much is
    cached); **Reset Developer Disk Image** removes the cached files
@@ -66,7 +75,8 @@ No StikDebug app is needed for this path.
 7. In the app's settings turn on **Launch with JIT** (or use *Run with JIT*),
    then run it: with the built-in enabler LiveContainer restarts straight into
    the guest (no waiting dialog: the helper attaches during the restart). If
-   the pairing file or LocalDevVPN is missing, an alert says so instead.
+   the pairing file is missing, or the loopback doesn't answer, an alert says
+   so instead.
 
 ## How it runs
 
@@ -95,7 +105,8 @@ LiveProcess stops waiting.
 
 ```
 Settings (LCUtils.askForJIT, builtInStikJIT)
-  → checks pairing + LocalDevVPN tunnel; sets UserDefaults LCBuiltInJIT
+  → checks pairing + the loopback (address and port from Settings, or
+    discovered); sets UserDefaults LCBuiltInJIT
     and LCBuiltInJITScript
   → continue button → LCSharedUtils.launchToGuestApp (self relaunch)
 LiveContainerMain (LCBootstrap.m, classic)
@@ -125,10 +136,10 @@ Multitask: runApp → LCBuiltInJIT.prepareMultitask (pairing, tunnel; sets the
 | `LCJITHelper/` | The app extension target (`LCJITHelper.appex`): `LCJITHelper.swift` (NSExtensionRequestHandling; `op` = `prepare`/`enable`; script kinds), `Info.plist` (AR viewer extension point + FALSEPREDICATE, like `LiveProcess.appex`), `LCJITHelper.entitlements` |
 | `LiveContainer/LCJITHelperLauncher.{h,m}` | Starts the extension with NSExtension's private API: `LCJITHelperRun` (prepare), `LCJITHelperAttach` (enable + wait for `CS_DEBUGGED`), `LCJITHelperAttachInBackground` (multitask), `LCJITWaitForDebugger` (LiveProcess's wait) |
 | `LiveContainer/LCBootstrap.m` | In `LiveContainerMain`, before `invokeAppMain`: classic attach, or LiveProcess's wait |
-| `LiveContainerSwiftUI/Utilities/LCBuiltInJIT.swift` | Settings-side glue: pairing file, tunnel probe, `prepareBlocking`, `scriptPayload`, `prepareMultitask` |
+| `LiveContainerSwiftUI/Utilities/LCBuiltInJIT.swift` | Settings-side glue: pairing file, loopback endpoint (address, Bonjour port resolver, route check), tunnel probe, `prepareBlocking`, `scriptPayload`, `prepareMultitask` |
 | `LiveContainerSwiftUI/Utilities/LCUtilsExtensions.swift` | `askForJIT` branch for `.builtInStikJIT` |
 | `LiveContainerSwiftUI/Views/Settings/LCSettingsView.swift` | The enabler picker and the link to Built-in StikJIT Settings |
-| `LiveContainerSwiftUI/Views/Settings/LCBuiltInJITSettingsView.swift` | The page for the built-in enabler: pairing file, LocalDevVPN, developer disk image, default script (each section with a status icon) |
+| `LiveContainerSwiftUI/Views/Settings/LCBuiltInJITSettingsView.swift` | The page for the built-in enabler: pairing file, loopback VPN (status, address, port), developer disk image, default script (each section with a status icon) |
 | `LiveContainerSwiftUI/Models/LCAppModel.swift`, `Views/AppList/LCAppListView.swift` | Multitask: shared flags, then the helper attaches to the LiveProcess pid |
 | `LiveContainerSwiftUI/Views/AppList/AppSettings/LCAppSettingsView.swift` | Per-app JIT script picker shown from iOS 17.4 |
 | `Scripts/fetch-stikjit.sh` | Clones StikJIT 2.0.1 and builds it into `Frameworks/` (not committed): Xcode + `xcodegen` |

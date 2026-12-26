@@ -29,14 +29,14 @@
 //          "js:<base64>" the app's own script (its jitLaunchScriptJs)
 //   out: "ok", "summary", and "log", this helper's lines
 //
-// "prepare" only readies the device (reaches it through LocalDevVPN's tunnel,
-// mounts Apple's developer disk image), for the Set Up rows in Settings;
+// "prepare" only readies the device (reaches it through the VPN's local
+// loopback, mounts Apple's developer disk image), for the Set Up rows in Settings;
 // "enable" does that too, then attaches and runs the script. The reply comes
 // once the script has ended (or with what went wrong): for universal.js only
 // when the app detaches or quits, so the request stays open meanwhile.
 //
 // StikJIT (MPL-2.0, Frameworks/StikJIT.xcframework, device builds only, iOS
-// 17.4+) does the work: through LocalDevVPN's tunnel it mounts the developer
+// 17.4+) does the work: through the local loopback it mounts the developer
 // disk image when needed, attaches, and runs the script.
 
 import Foundation
@@ -166,7 +166,7 @@ final class LCJITHelper: NSObject, NSExtensionRequestHandling {
                 // Settings shows this in its "ready (%@)" line, next to TXM / SPTM.
                 return security.isTXMPresent.map { $0 ? "TXM present" : "no TXM" } ?? "TXM unknown"
             case .unreachable(let reason):
-                throw LCJITHelperError("couldn't reach this iPhone through LocalDevVPN: \(reason)")
+                throw LCJITHelperError("couldn't reach this iPhone through the local loopback: \(reason)")
             case .preparationFailed(let reason):
                 throw LCJITHelperError(reason)
             @unknown default:
@@ -210,12 +210,14 @@ final class LCJITHelper: NSObject, NSExtensionRequestHandling {
         if let pairing = request["pairing"] as? Data, !pairing.isEmpty {
             // The cache stays empty when the iPhone already has the image:
             // StikJIT downloads one only then. Only ask when the tunnel
-            // answers, so a disconnected LocalDevVPN can't stall Settings.
+            // answers, so a disconnected loopback can't stall Settings.
             var config = configuration(request, log: log)
             if request["port"] == nil {
                 // No port from LiveContainer: don't let StikJIT search for one
                 // here, a status check should stay quick.
-                config = StikJIT.Configuration(rsdPort: config.rsdPort, automaticallyDiscoverRSDPort: false)
+                config = StikJIT.Configuration(deviceAddress: config.deviceAddress,
+                                               rsdPort: config.rsdPort,
+                                               automaticallyDiscoverRSDPort: false)
             }
             if endpointAnswers(host: config.deviceAddress, port: config.rsdPort) {
                 do {
@@ -243,7 +245,7 @@ final class LCJITHelper: NSObject, NSExtensionRequestHandling {
     }
 
     /// Whether something at host:port takes a TCP connection within `timeout`.
-    /// The tunnel's address doesn't answer without LocalDevVPN, and StikJIT's
+    /// The loopback doesn't answer without a VPN, and StikJIT's
     /// own endpoint check would wait out its own timeout.
     private static func endpointAnswers(host: String, port: UInt16, timeout: TimeInterval = 1.5) -> Bool {
         guard let endpointPort = NWEndpoint.Port(rawValue: port) else { return false }
@@ -281,14 +283,16 @@ final class LCJITHelper: NSObject, NSExtensionRequestHandling {
     }
 
     #if canImport(StikJIT)
-    /// LocalDevVPN's address with the port LiveContainer found, when it found
-    /// one; otherwise StikJIT's own: it looks, and falls back to 49152.
+    /// The loopback address and port from LiveContainer, when it sent them.
+    /// Without a port, StikJIT looks for the port itself and falls back to 49152.
     private static func configuration(_ request: [AnyHashable: Any], log: (String) -> Void) -> StikJIT.Configuration {
-        guard let port = request["port"] as? Int, let rsdPort = UInt16(exactly: port), rsdPort > 0 else {
-            return .default
+        let stored = (request["deviceIP"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let address = (stored?.isEmpty == false) ? stored! : "10.7.0.1"
+        if let port = request["port"] as? Int, let rsdPort = UInt16(exactly: port), rsdPort > 0 {
+            log("Remote Pairing at \(address):\(rsdPort), from LiveContainer")
+            return StikJIT.Configuration(deviceAddress: address, rsdPort: rsdPort, automaticallyDiscoverRSDPort: false)
         }
-        log("Remote Pairing port \(rsdPort), from LiveContainer")
-        return StikJIT.Configuration(rsdPort: rsdPort, automaticallyDiscoverRSDPort: false)
+        return StikJIT.Configuration(deviceAddress: address)
     }
 
     /// The developer disk image, downloaded once and kept here between requests.

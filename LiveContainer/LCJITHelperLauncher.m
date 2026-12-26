@@ -233,6 +233,9 @@ static NSMutableDictionary *LCJITEnableRequest(pid_t pid, NSString *_Nullable sc
         @"pairing": pairing,
         @"script": script.length ? script : @"universal",
     } mutableCopy];
+    NSString *deviceIP = [[[NSUserDefaults standardUserDefaults] stringForKey:@"LCBuiltInJITDeviceIP"]
+                          stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+    if (deviceIP.length) request[@"deviceIP"] = deviceIP;
     NSInteger port = [[NSUserDefaults standardUserDefaults] integerForKey:@"LCBuiltInJITPort"];
     if (port > 0 && port <= 65535) request[@"port"] = @(port);
     if (lcJITLowHoleFlagAddress) request[@"flag"] = @(lcJITLowHoleFlagAddress);
@@ -283,9 +286,9 @@ BOOL LCJITHelperAttach(pid_t pid, NSString *_Nullable script, NSTimeInterval tim
     }
     if (errorMessage) {
         if (detail.length) {
-            *errorMessage = [NSString stringWithFormat:@"Timed out waiting for the debugger (%@). Check LocalDevVPN and the pairing file, then try again.", detail];
+            *errorMessage = [NSString stringWithFormat:@"Timed out waiting for the debugger (%@). Check that the VPN's local loopback is on and a pairing file is imported, then try again.", detail];
         } else {
-            *errorMessage = @"Timed out waiting for the debugger. Check that LocalDevVPN is connected and a pairing file is imported, then try again.";
+            *errorMessage = @"Timed out waiting for the debugger. Check that the VPN's local loopback is on and a pairing file is imported, then try again.";
         }
     }
     return NO;

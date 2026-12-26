@@ -1167,7 +1167,8 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     }
     
     /// Classic launch with the built-in enabler: checks the setup (pairing file,
-    /// LocalDevVPN), leaves the script for the restart, and relaunches; the helper
+    /// the VPN's local loopback), leaves the script for the restart, and
+    /// relaunches; the helper
     /// attaches before the guest loads there.
     private func builtInClassicJIT(script: String, classicMode: UInt, bundlePath: String?) async {
         guard #available(iOS 17.4, *) else {
@@ -1183,14 +1184,9 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             return
         }
         let tunnel = await LCBuiltInJIT.probeTunnel()
-        switch tunnel {
-        case .up:
-            break
-        case .localNetworkDenied:
-            await MainActor.run { showError("lc.jit.builtin.localNetworkMsg".loc) }
-            return
-        case .down:
-            await MainActor.run { showError("lc.jit.builtin.vpnOffMsg".loc) }
+        guard tunnel == .up else {
+            let message = LCBuiltInJIT.tunnelFailureMessage(tunnel)
+            await MainActor.run { showError(message) }
             return
         }
         UserDefaults.standard.set(LCBuiltInJIT.scriptPayload(perAppBase64: script, appBundlePath: bundlePath), forKey: LCBuiltInJIT.scriptKey)

@@ -34108,97 +34108,97 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LocalDevVPN"
+            "value" : "Loopback VPN"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LocalDevVPN"
+            "value" : "Loopback VPN"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LocalDevVPN"
+            "value" : "Loopback VPN"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LocalDevVPN"
+            "value" : "Loopback VPN"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LocalDevVPN"
+            "value" : "Loopback VPN"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LocalDevVPN"
+            "value" : "Loopback VPN"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LocalDevVPN"
+            "value" : "Loopback VPN"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LocalDevVPN"
+            "value" : "Loopback VPN"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LocalDevVPN"
+            "value" : "Loopback VPN"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LocalDevVPN"
+            "value" : "Loopback VPN"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LocalDevVPN"
+            "value" : "Loopback VPN"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LocalDevVPN"
+            "value" : "Loopback VPN"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LocalDevVPN"
+            "value" : "Loopback VPN"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LocalDevVPN"
+            "value" : "Loopback VPN"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LocalDevVPN"
+            "value" : "本地回环 VPN"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LocalDevVPN"
+            "value" : "本機回環 VPN"
           }
         }
       }
@@ -34809,204 +34809,103 @@
         }
       }
     },
-    "lc.jit.builtin.openVPN" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "فتح LocalDevVPN"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN öffnen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open LocalDevVPN"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir LocalDevVPN"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ouvrir LocalDevVPN"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apri LocalDevVPN"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN を開く"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN 열기"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Otwórz LocalDevVPN"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir LocalDevVPN"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Открыть LocalDevVPN"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Öppna LocalDevVPN"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN'yi Aç"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mở LocalDevVPN"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开 LocalDevVPN"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "開啟 LocalDevVPN"
-          }
-        }
-      }
-    },
     "lc.jit.builtin.vpnFooter" : {
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "يصل Built-in StikJIT إلى خدمة تصحيح الأخطاء في هذا الـ iPhone عبر نفق LocalDevVPN. صِلْه، واسمح بالوصول إلى الشبكة المحلية لـ LiveContainer."
+            "value" : "Built-in StikJIT reaches this iPhone's debugging service through the VPN's local loopback. Turn on a VPN with local loopback enabled, and allow Local Network access for LiveContainer."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Built-in StikJIT erreicht den Debugging-Dienst dieses iPhones über den Tunnel von LocalDevVPN. Verbinde es und erlaube LiveContainer den Zugriff auf das lokale Netzwerk."
+            "value" : "Built-in StikJIT reaches this iPhone's debugging service through the VPN's local loopback. Turn on a VPN with local loopback enabled, and allow Local Network access for LiveContainer."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Built-in StikJIT reaches this iPhone's debugging service through LocalDevVPN's tunnel. Connect it, and allow Local Network access for LiveContainer."
+            "value" : "Built-in StikJIT reaches this iPhone's debugging service through the VPN's local loopback. Turn on a VPN with local loopback enabled, and allow Local Network access for LiveContainer."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Built-in StikJIT llega al servicio de depuración de este iPhone a través del túnel de LocalDevVPN. Conéctalo y permite el acceso a la red local para LiveContainer."
+            "value" : "Built-in StikJIT reaches this iPhone's debugging service through the VPN's local loopback. Turn on a VPN with local loopback enabled, and allow Local Network access for LiveContainer."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Built-in StikJIT accède au service de débogage de cet iPhone par le tunnel de LocalDevVPN. Connectez-le et autorisez l’accès au réseau local pour LiveContainer."
+            "value" : "Built-in StikJIT reaches this iPhone's debugging service through the VPN's local loopback. Turn on a VPN with local loopback enabled, and allow Local Network access for LiveContainer."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Built-in StikJIT raggiunge il servizio di debug di questo iPhone tramite il tunnel di LocalDevVPN. Connettilo e consenti l’accesso alla rete locale per LiveContainer."
+            "value" : "Built-in StikJIT reaches this iPhone's debugging service through the VPN's local loopback. Turn on a VPN with local loopback enabled, and allow Local Network access for LiveContainer."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Built-in StikJIT は LocalDevVPN のトンネル経由でこの iPhone のデバッグサービスに接続します。接続して、LiveContainer にローカルネットワークへのアクセスを許可してください。"
+            "value" : "Built-in StikJIT reaches this iPhone's debugging service through the VPN's local loopback. Turn on a VPN with local loopback enabled, and allow Local Network access for LiveContainer."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Built-in StikJIT은 LocalDevVPN 터널을 통해 이 iPhone의 디버깅 서비스에 연결합니다. 연결하고 LiveContainer에 로컬 네트워크 접근을 허용하세요."
+            "value" : "Built-in StikJIT reaches this iPhone's debugging service through the VPN's local loopback. Turn on a VPN with local loopback enabled, and allow Local Network access for LiveContainer."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Built-in StikJIT łączy się z usługą debugowania tego iPhone’a przez tunel LocalDevVPN. Połącz go i zezwól LiveContainer na dostęp do sieci lokalnej."
+            "value" : "Built-in StikJIT reaches this iPhone's debugging service through the VPN's local loopback. Turn on a VPN with local loopback enabled, and allow Local Network access for LiveContainer."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Built-in StikJIT alcança o serviço de depuração deste iPhone pelo túnel do LocalDevVPN. Conecte-o e permita o acesso à rede local para o LiveContainer."
+            "value" : "Built-in StikJIT reaches this iPhone's debugging service through the VPN's local loopback. Turn on a VPN with local loopback enabled, and allow Local Network access for LiveContainer."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Built-in StikJIT обращается к службе отладки этого iPhone через туннель LocalDevVPN. Подключите её и разрешите LiveContainer доступ к локальной сети."
+            "value" : "Built-in StikJIT reaches this iPhone's debugging service through the VPN's local loopback. Turn on a VPN with local loopback enabled, and allow Local Network access for LiveContainer."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Built-in StikJIT når denna iPhones felsökningstjänst via LocalDevVPN:s tunnel. Anslut den och tillåt lokal nätverksåtkomst för LiveContainer."
+            "value" : "Built-in StikJIT reaches this iPhone's debugging service through the VPN's local loopback. Turn on a VPN with local loopback enabled, and allow Local Network access for LiveContainer."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Built-in StikJIT, bu iPhone'un hata ayıklama hizmetine LocalDevVPN tüneli üzerinden ulaşır. Bağlayın ve LiveContainer için Yerel Ağ erişimine izin verin."
+            "value" : "Built-in StikJIT reaches this iPhone's debugging service through the VPN's local loopback. Turn on a VPN with local loopback enabled, and allow Local Network access for LiveContainer."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Built-in StikJIT kết nối tới dịch vụ gỡ lỗi của iPhone này qua đường hầm LocalDevVPN. Hãy kết nối và cho phép LiveContainer truy cập mạng cục bộ."
+            "value" : "Built-in StikJIT reaches this iPhone's debugging service through the VPN's local loopback. Turn on a VPN with local loopback enabled, and allow Local Network access for LiveContainer."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Built-in StikJIT 通过 LocalDevVPN 的隧道访问此 iPhone 的调试服务。请连接它，并为 LiveContainer 允许本地网络访问。"
+            "value" : "Built-in StikJIT 通过 VPN 的本地回环访问此 iPhone 的调试服务。请开启 VPN 并启用本地回环，并为 LiveContainer 允许本地网络访问。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Built-in StikJIT 透過 LocalDevVPN 的通道存取此 iPhone 的偵錯服務。請連線它，並為 LiveContainer 允許本機網路存取。"
+            "value" : "Built-in StikJIT 透過 VPN 的本機回環存取此 iPhone 的偵錯服務。請開啟 VPN 並啟用本機回環，並為 LiveContainer 允許本機網路存取。"
           }
         }
       }
@@ -36734,198 +36633,97 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "الوصول إلى الشبكة المحلية متوقف لـ LiveContainer. اسمح به في الإعدادات وصِل LocalDevVPN، ثم أعد المحاولة."
+            "value" : "Local Network access is off for LiveContainer. Allow it in Settings, then try again."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Zugriff auf das lokale Netzwerk ist für LiveContainer aus. Erlaube ihn in den Einstellungen, verbinde LocalDevVPN und versuche es erneut."
+            "value" : "Local Network access is off for LiveContainer. Allow it in Settings, then try again."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Local Network access is off for LiveContainer. Allow it in Settings and connect LocalDevVPN, then try again."
+            "value" : "Local Network access is off for LiveContainer. Allow it in Settings, then try again."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El acceso a la red local está desactivado para LiveContainer. Actívalo en Ajustes, conecta LocalDevVPN y vuelve a intentarlo."
+            "value" : "Local Network access is off for LiveContainer. Allow it in Settings, then try again."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’accès au réseau local est désactivé pour LiveContainer. Autorisez-le dans Réglages, connectez LocalDevVPN, puis réessayez."
+            "value" : "Local Network access is off for LiveContainer. Allow it in Settings, then try again."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’accesso alla rete locale è disattivato per LiveContainer. Attivalo in Impostazioni, connetti LocalDevVPN e riprova."
+            "value" : "Local Network access is off for LiveContainer. Allow it in Settings, then try again."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LiveContainer のローカルネットワークへのアクセスがオフです。設定で許可し、LocalDevVPN を接続してからもう一度お試しください。"
+            "value" : "Local Network access is off for LiveContainer. Allow it in Settings, then try again."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LiveContainer의 로컬 네트워크 접근이 꺼져 있습니다. 설정에서 허용하고 LocalDevVPN을 연결한 뒤 다시 시도하세요."
+            "value" : "Local Network access is off for LiveContainer. Allow it in Settings, then try again."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dostęp do sieci lokalnej dla LiveContainer jest wyłączony. Włącz go w Ustawieniach, połącz LocalDevVPN i spróbuj ponownie."
+            "value" : "Local Network access is off for LiveContainer. Allow it in Settings, then try again."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O acesso à rede local está desativado para o LiveContainer. Ative-o em Ajustes, conecte o LocalDevVPN e tente novamente."
+            "value" : "Local Network access is off for LiveContainer. Allow it in Settings, then try again."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Доступ к локальной сети для LiveContainer выключен. Разрешите его в настройках, подключите LocalDevVPN и повторите попытку."
+            "value" : "Local Network access is off for LiveContainer. Allow it in Settings, then try again."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lokal nätverksåtkomst är av för LiveContainer. Tillåt den i Inställningar, anslut LocalDevVPN och försök igen."
+            "value" : "Local Network access is off for LiveContainer. Allow it in Settings, then try again."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LiveContainer için Yerel Ağ erişimi kapalı. Ayarlar'dan izin verin, LocalDevVPN'yi bağlayın ve tekrar deneyin."
+            "value" : "Local Network access is off for LiveContainer. Allow it in Settings, then try again."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quyền truy cập Mạng cục bộ đang tắt cho LiveContainer. Hãy cho phép trong Cài đặt, kết nối LocalDevVPN rồi thử lại."
+            "value" : "Local Network access is off for LiveContainer. Allow it in Settings, then try again."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LiveContainer 的本地网络访问已关闭。请在设置中允许，并连接 LocalDevVPN 后重试。"
+            "value" : "LiveContainer 的本地网络访问已关闭。请在设置中允许后再试。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "LiveContainer 的本機網路存取已關閉。請在設定中允許，並連線 LocalDevVPN 後重試。"
-          }
-        }
-      }
-    },
-    "lc.jit.builtin.vpnOffMsg" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN غير متصل. افتحه وصِله، ثم أعد المحاولة."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN ist nicht verbunden. Öffne es, verbinde es und versuche es erneut."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN isn't connected. Open it and connect, then try again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN no está conectado. Ábrelo, conéctalo y vuelve a intentarlo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN n’est pas connecté. Ouvrez-le, connectez-le, puis réessayez."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN non è connesso. Aprilo, connettilo e riprova."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN が接続されていません。開いて接続してから、もう一度お試しください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN이 연결되어 있지 않습니다. 열어서 연결한 뒤 다시 시도하세요."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN nie jest połączony. Otwórz go, połącz i spróbuj ponownie."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O LocalDevVPN não está conectado. Abra-o, conecte e tente novamente."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN не подключён. Откройте его, подключите и повторите попытку."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN är inte ansluten. Öppna den, anslut och försök igen."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN bağlı değil. Açıp bağlayın ve tekrar deneyin."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN chưa được kết nối. Hãy mở và kết nối rồi thử lại."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN 未连接。请打开并连接后重试。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "LocalDevVPN 未連線。請開啟並連線後重試。"
+            "value" : "LiveContainer 的本機網路存取已關閉。請在設定中允許後再試。"
           }
         }
       }
@@ -38249,97 +38047,97 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "هذا الـ iPhone يملك صورة قرص مطوّر بالفعل، لذا لا يُنزَّل شيء ولا يُخزَّن مؤقتًا. يكتفي «تحضير JIT» بالتحقق منها وتركيبها."
+            "value" : "This iPhone already has a developer disk image and it's mounted. Nothing needs to be downloaded or prepared."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dieses iPhone hat bereits ein Developer Disk Image, daher wird nichts heruntergeladen oder zwischengespeichert. JIT vorbereiten prüft es nur und hängt es ein."
+            "value" : "This iPhone already has a developer disk image and it's mounted. Nothing needs to be downloaded or prepared."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This iPhone already has a developer disk image, so nothing gets downloaded or cached. Prepare JIT only checks it and mounts it."
+            "value" : "This iPhone already has a developer disk image and it's mounted. Nothing needs to be downloaded or prepared."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Este iPhone ya tiene una imagen de disco de desarrollador, así que no se descarga ni se guarda en caché nada. Preparar JIT solo la comprueba y la monta."
+            "value" : "This iPhone already has a developer disk image and it's mounted. Nothing needs to be downloaded or prepared."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cet iPhone dispose déjà d’une image de disque développeur : rien n’est téléchargé ni mis en cache. Préparer JIT ne fait que la vérifier et la monter."
+            "value" : "This iPhone already has a developer disk image and it's mounted. Nothing needs to be downloaded or prepared."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Questo iPhone ha già un’immagine disco sviluppatore, quindi non viene scaricato né messo in cache nulla. Prepara JIT la controlla e la monta soltanto."
+            "value" : "This iPhone already has a developer disk image and it's mounted. Nothing needs to be downloaded or prepared."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この iPhone には開発者用ディスクイメージが既にあるため、ダウンロードもキャッシュもされません。JIT を準備 は確認してマウントするだけです。"
+            "value" : "This iPhone already has a developer disk image and it's mounted. Nothing needs to be downloaded or prepared."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 iPhone에는 이미 개발자 디스크 이미지가 있어 내려받거나 캐시되지 않습니다. JIT 준비는 확인하고 마운트만 합니다."
+            "value" : "This iPhone already has a developer disk image and it's mounted. Nothing needs to be downloaded or prepared."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ten iPhone ma już obraz dysku dewelopera, więc nic nie jest pobierane ani zapisywane w pamięci podręcznej. Przygotuj JIT tylko go sprawdza i montuje."
+            "value" : "This iPhone already has a developer disk image and it's mounted. Nothing needs to be downloaded or prepared."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Este iPhone já tem uma imagem de disco de desenvolvedor, então nada é baixado ou guardado em cache. O Preparar JIT apenas verifica e monta."
+            "value" : "This iPhone already has a developer disk image and it's mounted. Nothing needs to be downloaded or prepared."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "На этом iPhone уже есть образ диска разработчика, поэтому ничего не скачивается и не кэшируется. Подготовить JIT только проверяет и монтирует его."
+            "value" : "This iPhone already has a developer disk image and it's mounted. Nothing needs to be downloaded or prepared."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Denna iPhone har redan en utvecklardiskavbildning, så inget hämtas eller cachas. Förbered JIT kontrollerar och monterar den bara."
+            "value" : "This iPhone already has a developer disk image and it's mounted. Nothing needs to be downloaded or prepared."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu iPhone'da zaten bir geliştirici disk görüntüsü var, bu yüzden hiçbir şey indirilmez veya önbelleğe alınmaz. JIT'i Hazırla yalnızca kontrol eder ve bağlar."
+            "value" : "This iPhone already has a developer disk image and it's mounted. Nothing needs to be downloaded or prepared."
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iPhone này đã có ảnh đĩa nhà phát triển, nên không có gì được tải về hay lưu đệm. Chuẩn bị JIT chỉ kiểm tra và gắn nó."
+            "value" : "This iPhone already has a developer disk image and it's mounted. Nothing needs to be downloaded or prepared."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此 iPhone 已有开发者磁盘映像，无需下载或缓存。准备 JIT 只会检查并挂载它。"
+            "value" : "此 iPhone 已有开发者磁盘映像并已挂载，无需下载或准备 JIT。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "這台 iPhone 已有開發者磁碟映像，無需下載或快取。準備 JIT 只會檢查並裝載它。"
+            "value" : "此 iPhone 已有開發者磁碟映像並已掛載，無需下載或準備 JIT。"
           }
         }
       }
@@ -39451,6 +39249,383 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "搜尋"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.status" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Status"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "状态"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "狀態"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.vpnOffMsg %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local loopback isn't answering (%@). Make sure a VPN with local loopback is on, then try again."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local loopback isn't answering (%@). Make sure a VPN with local loopback is on, then try again."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local loopback isn't answering (%@). Make sure a VPN with local loopback is on, then try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local loopback isn't answering (%@). Make sure a VPN with local loopback is on, then try again."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local loopback isn't answering (%@). Make sure a VPN with local loopback is on, then try again."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local loopback isn't answering (%@). Make sure a VPN with local loopback is on, then try again."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local loopback isn't answering (%@). Make sure a VPN with local loopback is on, then try again."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local loopback isn't answering (%@). Make sure a VPN with local loopback is on, then try again."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local loopback isn't answering (%@). Make sure a VPN with local loopback is on, then try again."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local loopback isn't answering (%@). Make sure a VPN with local loopback is on, then try again."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local loopback isn't answering (%@). Make sure a VPN with local loopback is on, then try again."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local loopback isn't answering (%@). Make sure a VPN with local loopback is on, then try again."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local loopback isn't answering (%@). Make sure a VPN with local loopback is on, then try again."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The local loopback isn't answering (%@). Make sure a VPN with local loopback is on, then try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本地回环没有应答（%@）。请确认 VPN 已开启并启用了本地回环，然后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本機回環沒有回應（%@）。請確認 VPN 已開啟並啟用了本機回環，然後重試。"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.cacheNotNeeded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Needed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无需缓存"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無需快取"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.recheck" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recheck"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新检查"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新檢查"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.address" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loopback Address"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回环地址"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回環位址"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.port" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Port"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "端口"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連接埠"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.portAuto" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Auto"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自動"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.addressNotTunnel %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ doesn't go through a VPN tunnel. Turn on a VPN with local loopback, or change the loopback address in Built-in StikJIT Settings."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 没有经过 VPN 隧道。请开启带本地回环的 VPN，或在 Built-in StikJIT 设置里修改回环地址。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 沒有經過 VPN 隧道。請開啟帶本機回環的 VPN，或在 Built-in StikJIT 設定裡修改回環位址。"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.mobileDataMsg" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This iPhone is on mobile data, and iOS keeps its pairing port closed then. Make sure the VPN's local loopback is on, turn on Airplane Mode, then come back and try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 iPhone 正在使用蜂窝数据，iOS 会关闭本机的配对端口。请确认 VPN 的本地回环已开启，然后打开飞行模式再回来重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 iPhone 正在使用行動數據，iOS 會關閉本機的配對埠。請確認 VPN 的本機回環已開啟，然後開啟飛航模式再回來重試。"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.mobileDataState" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Airplane Mode Needed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需飞行模式"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需飛航模式"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.notThroughVPN" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Via VPN"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未经 VPN 隧道"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未經 VPN 隧道"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.needInternet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Preparing JIT needs an internet connection to download the developer disk image. Turn off Airplane Mode or join Wi-Fi, then try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "准备 JIT 需要联网下载开发者磁盘映像。请关闭飞行模式或连接 Wi-Fi，然后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "準備 JIT 需要連網下載開發者磁碟映像。請關閉飛航模式或連接 Wi-Fi，然後重試。"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.connectedVia %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected (%@)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已连接（%@）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已連線（%@）"
           }
         }
       }

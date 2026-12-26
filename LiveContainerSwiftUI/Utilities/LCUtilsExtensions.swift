@@ -236,9 +236,7 @@ extension LCUtils {
             }
             let tunnel = await LCBuiltInJIT.probeTunnel()
             guard tunnel == .up else {
-                onServerMessage?(tunnel == .localNetworkDenied
-                    ? "Local Network access is off for LiveContainer. Allow it in Settings, connect LocalDevVPN, then try again."
-                    : "LocalDevVPN isn't connected. Open it and connect, then try again.")
+                onServerMessage?(LCBuiltInJIT.tunnelFailureMessage(tunnel))
                 return false
             }
             let payload = LCBuiltInJIT.scriptPayload(perAppBase64: script, appBundlePath: bundlePath)

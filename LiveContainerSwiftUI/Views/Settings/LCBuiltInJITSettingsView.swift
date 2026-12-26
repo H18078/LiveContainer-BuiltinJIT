@@ -2,14 +2,15 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 //
-// Settings > JIT > Built-in StikJIT: the pairing file, LocalDevVPN, Apple's
-// developer disk image and the default JIT script, one section each, with a
-// status icon like the rest of iOS Settings.
+// Settings > JIT > Built-in StikJIT: the pairing file, the VPN's local
+// loopback, Apple's developer disk image and the default JIT script, one
+// section each, with a status icon like the rest of iOS Settings.
 
 import SwiftUI
 import UniformTypeIdentifiers
 
 struct LCBuiltInJITSettingsView: View {
+    @Environment(\.scenePhase) private var scenePhase
     /// "auto" (nothing stored): the app's own code decides (universal or legacy).
     @AppStorage("LCBuiltInJITScriptKind", store: LCUtils.appGroupUserDefault) private var scriptKind = "auto"
 
@@ -19,6 +20,10 @@ struct LCBuiltInJITSettingsView: View {
 
     @State private var tunnel: LCBuiltInJIT.Tunnel? = nil
     @State private var checkingTunnel = false
+    /// The loopback endpoint as typed: the address ("" = 10.7.0.1) and the
+    /// port ("" = auto).
+    @State private var deviceIPText = ""
+    @State private var portText = ""
 
     @State private var preparing = false
     /// nil until the helper answered this launch: not prepared yet.
@@ -74,7 +79,31 @@ struct LCBuiltInJITSettingsView: View {
                 LCSection(title: "lc.jit.builtin.vpn".loc, footer: "lc.jit.builtin.vpnFooter".loc) {
                     LCRowGroup {
                         statusRow(ok: tunnelStatus.ok, unknown: tunnelStatus.unknown,
-                                  title: "lc.jit.builtin.vpn".loc, value: tunnelStatus.text)
+                                  title: "lc.jit.builtin.status".loc, value: tunnelStatus.text)
+                        LCDivider(leadingInset: LCTheme.cardPadding)
+                        LCRow(title: "lc.jit.builtin.address".loc) {
+                            TextField("10.7.0.1", text: $deviceIPText)
+                                .multilineTextAlignment(.trailing)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .keyboardType(.numbersAndPunctuation)
+                                .font(.subheadline.monospacedDigit())
+                                .onChange(of: deviceIPText) { _, newValue in
+                                    LCBuiltInJIT.setDeviceIP(newValue)
+                                    Task { await checkTunnel() }
+                                }
+                        }
+                        LCDivider(leadingInset: LCTheme.cardPadding)
+                        LCRow(title: "lc.jit.builtin.port".loc) {
+                            TextField("lc.jit.builtin.portAuto".loc, text: $portText)
+                                .multilineTextAlignment(.trailing)
+                                .keyboardType(.numberPad)
+                                .font(.subheadline.monospacedDigit())
+                                .onChange(of: portText) { _, newValue in
+                                    LCBuiltInJIT.setConfiguredPort(newValue)
+                                    Task { await checkTunnel() }
+                                }
+                        }
                         LCDivider(leadingInset: LCTheme.cardPadding)
                         Button {
                             Task { await checkTunnel() }
@@ -85,13 +114,6 @@ struct LCBuiltInJITSettingsView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(checkingTunnel)
-                        LCDivider(leadingInset: LCTheme.cardPadding)
-                        Button {
-                            LCBuiltInJIT.connectLocalDevVPN()
-                        } label: {
-                            LCRow(title: "lc.jit.builtin.openVPN".loc, systemImage: "arrow.up.forward.app")
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
 
@@ -103,15 +125,16 @@ struct LCBuiltInJITSettingsView: View {
                         statusRow(ok: ddiMounted == true, unknown: ddiMounted != true,
                                   title: "lc.jit.builtin.ddi".loc, value: ddiStateText)
                         LCDivider(leadingInset: LCTheme.cardPadding)
-                        statusRow(ok: ddiFiles > 0, unknown: ddiFiles == 0,
-                                  title: "lc.jit.builtin.ddiCache".loc, value: cacheText)
+                        statusRow(ok: ddiFiles > 0 || cacheNotNeeded, unknown: ddiFiles == 0 && !cacheNotNeeded,
+                                  title: "lc.jit.builtin.ddiCache".loc,
+                                  value: cacheNotNeeded ? "lc.jit.builtin.cacheNotNeeded".loc : cacheText)
                         LCDivider(leadingInset: LCTheme.cardPadding)
                         Button {
                             prepare()
                         } label: {
                             LCRow(
-                                title: preparing ? "lc.jit.builtin.preparing".loc : (prepared == true ? "lc.jit.builtin.prepareAgain".loc : "lc.jit.builtin.prepare".loc),
-                                systemImage: "bolt.fill"
+                                title: prepareTitle,
+                                systemImage: isReady ? "checkmark.circle" : "bolt.fill"
                             ) {
                                 if preparing { ProgressView() }
                             }
@@ -170,9 +193,17 @@ struct LCBuiltInJITSettingsView: View {
         .onAppear {
             pairingImported = LCBuiltInJIT.hasPairing
             launchDiag = (UserDefaults.standard.array(forKey: "LCBuiltInJITDiag") as? [String]) ?? []
+            deviceIPText = UserDefaults.standard.string(forKey: LCBuiltInJIT.deviceIPKey) ?? ""
+            portText = LCBuiltInJIT.configuredPort.map { String($0) } ?? ""
         }
         .task {
             await checkTunnel()
+            refreshStatus()
+        }
+        // Back from the VPN app or Airplane Mode: ask again by itself.
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            Task { await checkTunnel() }
             refreshStatus()
         }
         .betterFileImporter(isPresented: $importing, types: [.data], multiple: false, callback: { fileUrls in
@@ -228,8 +259,14 @@ struct LCBuiltInJITSettingsView: View {
         if checkingTunnel && tunnel == nil { return (false, true, "lc.jit.builtin.checking".loc) }
         if let tunnel = tunnel {
             switch tunnel {
-            case .up: return (true, false, "lc.jit.builtin.connected".loc)
+            case .up:
+                if let name = LCBuiltInJIT.tunnelInterfaceName(for: LCBuiltInJIT.deviceIP) {
+                    return (true, false, "lc.jit.builtin.connectedVia %@".localizeWithFormat(name))
+                }
+                return (true, false, "lc.jit.builtin.connected".loc)
             case .localNetworkDenied: return (false, false, "lc.jit.builtin.localNetworkOff".loc)
+            case .listenerClosedOnMobileData: return (false, false, "lc.jit.builtin.mobileDataState".loc)
+            case .notThroughTunnel: return (false, false, "lc.jit.builtin.notThroughVPN".loc)
             case .down: return (false, false, "lc.jit.builtin.notConnected".loc)
             }
         }
@@ -270,6 +307,20 @@ struct LCBuiltInJITSettingsView: View {
         guard statusLoaded else { return "lc.jit.builtin.checking".loc }
         guard ddiFiles > 0 else { return "lc.jit.builtin.cacheNone".loc }
         return "lc.jit.builtin.cacheValue %@".localizeWithFormat(cacheSizeText)
+    }
+
+    /// The iPhone already has the disk image mounted: nothing to cache.
+    private var cacheNotNeeded: Bool { statusLoaded && ddiMounted == true && ddiFiles == 0 }
+
+    /// The developer disk image is mounted (or was prepared this launch):
+    /// JIT is ready, whichever of the two said so.
+    private var isReady: Bool { prepared == true || (statusLoaded && ddiMounted == true) }
+
+    private var prepareTitle: String {
+        if preparing { return "lc.jit.builtin.preparing".loc }
+        if isReady { return "lc.jit.builtin.recheck".loc }
+        if prepared == true { return "lc.jit.builtin.prepareAgain".loc }
+        return "lc.jit.builtin.prepare".loc
     }
 
     // MARK: - Actions
@@ -322,9 +373,23 @@ struct LCBuiltInJITSettingsView: View {
             showError("lc.jit.builtin.noGetTaskAllow".loc)
             return
         }
+        // The iPhone already has the disk image mounted: nothing is downloaded,
+        // so it also works offline (Airplane Mode with the loopback on). Without
+        // it, the download needs a network path.
+        let mountedAlready = (ddiMounted == true)
         preparing = true
         preparedText = ""
         Task.detached(priority: .userInitiated) {
+            if !mountedAlready {
+                let online = await LCBuiltInJIT.hasInternet()
+                if !online {
+                    await MainActor.run {
+                        preparing = false
+                        showError("lc.jit.builtin.needInternet".loc)
+                    }
+                    return
+                }
+            }
             let result = LCBuiltInJIT.prepareBlocking(timeout: 600)
             await MainActor.run {
                 preparing = false

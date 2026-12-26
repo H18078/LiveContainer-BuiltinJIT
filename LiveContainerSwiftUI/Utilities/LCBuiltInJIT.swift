@@ -5,8 +5,8 @@
 // Built-in StikJIT: the Settings-side glue.
 //
 // The helper (LCJITHelper.appex) attaches a debugger through StikJIT, which
-// reaches this iPhone's own Remote Pairing service through LocalDevVPN's
-// loopback tunnel (10.7.0.1:49152). It needs a pairing file: the one imported
+// reaches this iPhone's own Remote Pairing service through the VPN's local
+// loopback (10.7.0.1:49152 by default). It needs a pairing file: the one imported
 // here (StikDebug's, or one made with idevice_pair) is kept in LiveContainer's
 // own container at LCJITPairingPath() and handed to the helper with each
 // request.
@@ -17,6 +17,7 @@
 // brk #0x69, for the apps that use the legacy breakpoint).
 
 import Foundation
+import Darwin
 import Network
 import UIKit
 
@@ -37,8 +38,56 @@ enum LCBuiltInJIT {
     /// Optional: the Remote Pairing port, when 49152 isn't it. The helper sends
     /// it to StikJIT; unset, StikJIT looks for the port itself.
     static let portKey = "LCBuiltInJITPort"
+    /// Optional: the address the VPN's local loopback carries back to this
+    /// iPhone. Empty or unset (or not an IPv4 address): 10.7.0.1.
+    static let deviceIPKey = "LCBuiltInJITDeviceIP"
     /// What the helper said last (written by LCJITHelperLauncher.m).
     static let lastResultKey = "LCBuiltInJITLastResult"
+
+    /// The loopback address: what the VPN carries back to this iPhone. 10.7.0.1
+    /// unless set in Settings (the default of Loopback.conf and LocalDevVPN).
+    static var deviceIP: String { configuredDeviceIP ?? "10.7.0.1" }
+
+    /// The loopback address typed in Settings, or nil when none is (or it
+    /// isn't an IPv4 address).
+    static var configuredDeviceIP: String? {
+        let stored = (UserDefaults.standard.string(forKey: deviceIPKey) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        var address = in_addr()
+        guard !stored.isEmpty, inet_pton(AF_INET, stored, &address) == 1 else { return nil }
+        return stored
+    }
+
+    /// Stores the loopback address from Settings (empty clears it).
+    static func setDeviceIP(_ text: String) {
+        UserDefaults.standard.set(text.trimmingCharacters(in: .whitespacesAndNewlines), forKey: deviceIPKey)
+        forgetResolvedPort()
+    }
+
+    /// The port may differ on another network; resolve it again.
+    private static func forgetResolvedPort() {
+        portCacheLock.lock()
+        cachedPort = nil
+        portCacheLock.unlock()
+    }
+
+    /// The Remote Pairing port picked in Settings, nil for Auto.
+    static var configuredPort: UInt16? {
+        guard let port = UserDefaults.standard.object(forKey: portKey) as? Int,
+              port > 0, port <= 65535 else { return nil }
+        return UInt16(port)
+    }
+
+    /// Stores the port from Settings: empty, zero or out of range clears it (Auto).
+    static func setConfiguredPort(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        forgetResolvedPort()
+        guard let port = Int(trimmed), port > 0, port <= 65535 else {
+            UserDefaults.standard.removeObject(forKey: portKey)
+            return
+        }
+        UserDefaults.standard.set(port, forKey: portKey)
+    }
 
     static var pairingPath: String { LCJITPairingPath() }
 
@@ -75,13 +124,23 @@ enum LCBuiltInJIT {
         case down
         /// iOS refused the connection: Local Network access is off for LiveContainer.
         case localNetworkDenied
+        /// The loopback address doesn't go through a VPN tunnel on this iPhone.
+        case notThroughTunnel
+        /// On mobile data without Wi-Fi, iOS keeps the Remote Pairing listener
+        /// closed: nothing answers through the tunnel until Airplane Mode is on.
+        case listenerClosedOnMobileData
     }
 
-    /// Whether LocalDevVPN's tunnel answers: a TCP connection to the device's
-    /// Remote Pairing service on 10.7.0.1:49152 (only this iPhone answers there).
-    static func probeTunnel(timeout: TimeInterval = 1.5) async -> Tunnel {
-        guard let port = NWEndpoint.Port(rawValue: 49152) else { return .down }
-        let connection = NWConnection(host: "10.7.0.1", port: port, using: .tcp)
+    /// Whether the VPN's local loopback answers: a TCP connection to this
+    /// iPhone's Remote Pairing service at the loopback address (10.7.0.1 by
+    /// default) and port (from Settings, the Bonjour advert, or 49152). Only
+    /// this iPhone answers there.
+    static func probeTunnel(timeout: TimeInterval = 2.5) async -> Tunnel {
+        let address = deviceIP
+        guard routesThroughTunnel(address) else { return .notThroughTunnel }
+        let port = await resolvedPort()
+        guard let endpointPort = NWEndpoint.Port(rawValue: port) else { return .down }
+        let connection = NWConnection(host: NWEndpoint.Host(address), port: endpointPort, using: .tcp)
         let queue = DispatchQueue(label: "com.kdt.livecontainer.jit.tunnel-probe")
         return await withCheckedContinuation { continuation in
             final class Once: @unchecked Sendable { var answered = false }
@@ -97,26 +156,69 @@ enum LCBuiltInJIT {
                 case .ready:
                     answer(.up)
                 case .waiting, .failed:
-                    answer(connection.currentPath?.unsatisfiedReason == .localNetworkDenied ? .localNetworkDenied : .down)
+                    if connection.currentPath?.unsatisfiedReason == .localNetworkDenied {
+                        answer(.localNetworkDenied)
+                    } else if onMobileDataOnly() {
+                        answer(.listenerClosedOnMobileData)
+                    } else {
+                        answer(.down)
+                    }
                 default:
                     break
                 }
             }
             connection.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + timeout) { answer(.down) }
+            queue.asyncAfter(deadline: .now() + timeout) {
+                answer(onMobileDataOnly() ? .listenerClosedOnMobileData : .down)
+            }
         }
     }
 
-    /// Opens LocalDevVPN to connect it, coming back to LiveContainer's URL
-    /// scheme; the App Store page when it isn't installed.
-    static func connectLocalDevVPN() {
-        let scheme = LCUtils.appUrlScheme() ?? "livecontainer"
-        guard let url = URL(string: "localdevvpn://enable?scheme=\(scheme)") else { return }
-        UIApplication.shared.open(url, options: [:]) { opened in
-            if !opened, let store = URL(string: "https://apps.apple.com/app/localdevvpn/id6755608044") {
-                UIApplication.shared.open(store)
+    /// The text for a probe that didn't come up: one message per cause. Empty
+    /// for `.up`.
+    static func tunnelFailureMessage(_ tunnel: Tunnel) -> String {
+        switch tunnel {
+        case .up: return ""
+        case .localNetworkDenied: return "lc.jit.builtin.localNetworkMsg".loc
+        case .listenerClosedOnMobileData: return "lc.jit.builtin.mobileDataMsg".loc
+        case .notThroughTunnel: return "lc.jit.builtin.addressNotTunnel %@".localizeWithFormat(deviceIP)
+        case .down: return "lc.jit.builtin.vpnOffMsg %@".localizeWithFormat(endpointDescription)
+        }
+    }
+
+    // MARK: - Loopback endpoint (address and port)
+
+    /// "address:port" as the probe would dial it, for messages.
+    static var endpointDescription: String {
+        "\(deviceIP):\(configuredPort ?? cachedResolvedPort ?? 49152)"
+    }
+
+    private static let portCacheLock = NSLock()
+    private static var cachedPort: UInt16?
+
+    /// The port the probe resolved this run of the app, if it did.
+    static var cachedResolvedPort: UInt16? {
+        portCacheLock.lock(); defer { portCacheLock.unlock() }
+        return cachedPort
+    }
+
+    /// The Remote Pairing port: the one set in Settings; else the one this
+    /// iPhone advertises on `_remotepairing._tcp` (its loopback one first);
+    /// else 49152. Resolved once per run: the listener keeps its port until
+    /// the iPhone restarts.
+    static func resolvedPort(timeout: TimeInterval = 2) async -> UInt16 {
+        if let configured = configuredPort { return configured }
+        if let cached = cachedResolvedPort { return cached }
+        let discovered: UInt16 = await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(returning: RemotePairingPortResolver.resolve(fallback: 49152, timeout: timeout))
             }
         }
+        portCacheLock.lock()
+        if cachedPort == nil { cachedPort = discovered }
+        let port = cachedPort ?? discovered
+        portCacheLock.unlock()
+        return port
     }
 
     /// Asks the helper to ready the device (reach it through the tunnel, mount
@@ -126,9 +228,8 @@ enum LCBuiltInJIT {
             return (false, "lc.jit.builtin.importFirst".loc, [])
         }
         var request: [AnyHashable: Any] = ["op": "prepare", "pairing": pairing]
-        if let port = UserDefaults.standard.object(forKey: portKey) as? Int, port > 0, port <= 65535 {
-            request["port"] = port
-        }
+        request["deviceIP"] = deviceIP
+        if let port = configuredPort ?? cachedResolvedPort { request["port"] = Int(port) }
         var error: NSError?
         guard let reply = LCJITHelperRun(request, timeout, &error) else {
             return (false, error?.localizedDescription ?? "The JIT helper did not answer.", [])
@@ -156,9 +257,8 @@ enum LCBuiltInJIT {
         // With the pairing file the helper can also ask the iPhone whether it
         // already has a developer disk image; a quick tunnel check comes first.
         if let pairing = pairingData { request["pairing"] = pairing }
-        if let port = UserDefaults.standard.object(forKey: portKey) as? Int, port > 0, port <= 65535 {
-            request["port"] = port
-        }
+        request["deviceIP"] = deviceIP
+        if let port = configuredPort ?? cachedResolvedPort { request["port"] = Int(port) }
         var error: NSError?
         guard let reply = LCJITHelperRun(request, timeout, &error) else { return nil }
         let txm = reply["txm"] as? Bool
@@ -251,13 +351,9 @@ enum LCBuiltInJIT {
         guard hasPairing else {
             throw "lc.jit.builtin.needPairing".loc
         }
-        switch await probeTunnel() {
-        case .up:
-            break
-        case .localNetworkDenied:
-            throw "lc.jit.builtin.localNetworkMsg".loc
-        case .down:
-            throw "lc.jit.builtin.vpnOffMsg".loc
+        let tunnel = await probeTunnel()
+        guard tunnel == .up else {
+            throw tunnelFailureMessage(tunnel)
         }
         let payload = scriptPayload(perAppBase64: script, appBundlePath: appBundlePath)
         let defaults = LCUtils.appGroupUserDefault
@@ -277,5 +373,222 @@ enum LCBuiltInJIT {
         defaults.removeObject(forKey: sharedScriptKey)
         UserDefaults.standard.removeObject(forKey: sharedPendingKey)
         UserDefaults.standard.removeObject(forKey: sharedScriptKey)
+    }
+
+    // MARK: - Network facts (loopback route, mobile data, internet)
+
+    private struct InterfaceAddress {
+        let name: String
+        let family: Int32
+        let address: String
+    }
+
+    /// This iPhone's IPv4/IPv6 interface addresses (numeric), from getifaddrs.
+    private static func interfaceAddresses() -> [InterfaceAddress] {
+        var result: [InterfaceAddress] = []
+        var ifaddr: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return result }
+        defer { freeifaddrs(first) }
+        var pointer: UnsafeMutablePointer<ifaddrs>? = first
+        while let current = pointer {
+            pointer = current.pointee.ifa_next
+            guard let addr = current.pointee.ifa_addr else { continue }
+            let family = Int32(addr.pointee.sa_family)
+            guard family == AF_INET || family == AF_INET6 else { continue }
+            let name = String(cString: current.pointee.ifa_name)
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            let length = family == AF_INET
+                ? socklen_t(MemoryLayout<sockaddr_in>.size)
+                : socklen_t(MemoryLayout<sockaddr_in6>.size)
+            guard getnameinfo(addr, length, &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else { continue }
+            result.append(InterfaceAddress(name: name, family: family, address: String(cString: host)))
+        }
+        return result
+    }
+
+    /// A Wi-Fi interface: en0, or another en* (some iPhones put Wi-Fi on en2).
+    private static func isWiFiInterface(_ name: String) -> Bool {
+        guard name.hasPrefix("en"), name.count > 2,
+              name.dropFirst(2).allSatisfy({ $0.isASCII && $0.isNumber }) else { return false }
+        return true
+    }
+
+    /// A tunnel interface: what a VPN brings up (the loopback's utun included).
+    private static func isTunnelInterface(_ name: String) -> Bool {
+        name.hasPrefix("utun") || name.hasPrefix("ipsec")
+            || name.hasPrefix("tap") || name.hasPrefix("ppp")
+    }
+
+    /// The interface the route to `ip` leaves by. A UDP socket is connected to
+    /// a discard port and never sends a packet: the kernel picks the source
+    /// address in connect(), and getsockname() returns it.
+    static func routeInterface(to ip: String) -> String? {
+        var remote = sockaddr_in()
+        remote.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        remote.sin_family = sa_family_t(AF_INET)
+        remote.sin_port = in_port_t(UInt16(9).bigEndian)
+        guard ip.withCString({ inet_pton(AF_INET, $0, &remote.sin_addr) }) == 1 else { return nil }
+        let fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+        guard fd >= 0 else { return nil }
+        defer { close(fd) }
+        let dialled = withUnsafePointer(to: remote) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        guard dialled == 0 else { return nil }
+        var local = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let named = withUnsafeMutablePointer(to: &local) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &length) }
+        }
+        guard named == 0, local.sin_addr.s_addr != 0 else { return nil }
+        var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+        var address = local.sin_addr
+        guard inet_ntop(AF_INET, &address, &buffer, socklen_t(buffer.count)) != nil else { return nil }
+        let source = String(cString: buffer)
+        return interfaceAddresses().first { $0.family == AF_INET && $0.address == source }?.name
+    }
+
+    /// Whether `ip` routes through a tunnel interface: the VPN's local loopback.
+    static func routesThroughTunnel(_ ip: String) -> Bool {
+        guard let name = routeInterface(to: ip) else { return false }
+        return isTunnelInterface(name)
+    }
+
+    /// The tunnel interface `ip` routes through (e.g. "utun6"); nil when it
+    /// doesn't go through a tunnel.
+    static func tunnelInterfaceName(for ip: String) -> String? {
+        guard let name = routeInterface(to: ip), isTunnelInterface(name) else { return nil }
+        return name
+    }
+
+    /// On mobile data and not on Wi-Fi. iOS keeps this iPhone's Remote Pairing
+    /// listener closed then, so nothing answers through the loopback on any
+    /// port until Airplane Mode is on (StikJIT's INTEGRATION.md, step 6).
+    static func onMobileDataOnly() -> Bool {
+        var cellular = false
+        var wifi = false
+        for iface in interfaceAddresses() {
+            if iface.name.hasPrefix("pdp_ip") {
+                if iface.family == AF_INET6 && iface.address.lowercased().hasPrefix("fe80") { continue }
+                cellular = true
+            } else if isWiFiInterface(iface.name) {
+                if iface.family == AF_INET && !iface.address.hasPrefix("169.254.") { wifi = true }
+                if iface.family == AF_INET6 && !iface.address.lowercased().hasPrefix("fe80") { wifi = true }
+            }
+        }
+        return cellular && !wifi
+    }
+
+    /// Whether this iPhone has a network path (Wi-Fi or cellular): false in
+    /// Airplane Mode. Prepare JIT needs one to download the developer disk
+    /// image when the iPhone doesn't have it yet.
+    static func hasInternet(timeout: TimeInterval = 1.5) async -> Bool {
+        final class Once: @unchecked Sendable { var answered = false }
+        let once = Once()
+        let monitor = NWPathMonitor()
+        let queue = DispatchQueue(label: "com.kdt.livecontainer.jit.internet-check")
+        return await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            let answer: @Sendable (Bool) -> Void = { online in
+                guard !once.answered else { return }
+                once.answered = true
+                monitor.cancel()
+                continuation.resume(returning: online)
+            }
+            monitor.pathUpdateHandler = { path in
+                switch path.status {
+                case .satisfied: answer(true)
+                case .unsatisfied: answer(false)
+                default: break
+                }
+            }
+            monitor.start(queue: queue)
+            queue.asyncAfter(deadline: .now() + timeout) {
+                answer(monitor.currentPath.status == .satisfied)
+            }
+        }
+    }
+}
+
+/// Finds the port this iPhone's Remote Pairing listener is on: the
+/// `_remotepairing._tcp` service it advertises on the local network, the one
+/// on the loopback interface when there is one. Falls back to 49152, the port
+/// iOS usually hands out first. Same approach as StikJIT's resolver.
+private final class RemotePairingPortResolver {
+    private let queue = DispatchQueue(label: "com.kdt.livecontainer.jit.port-resolver")
+    private let completion = DispatchSemaphore(value: 0)
+    private var browser: NWBrowser?
+    private var connection: NWConnection?
+    private var selectedService: NWEndpoint?
+    private var selectedLoopback = false
+    private var resolvedPort: UInt16?
+    private var finished = false
+
+    static func resolve(fallback: UInt16, timeout: TimeInterval) -> UInt16 {
+        let worker = RemotePairingPortResolver()
+        worker.queue.async { worker.start() }
+        _ = worker.completion.wait(timeout: .now() + max(timeout, 0.1))
+        return worker.queue.sync {
+            worker.finish()
+            return worker.resolvedPort ?? fallback
+        }
+    }
+
+    private func start() {
+        guard !finished else { return }
+        let parameters = NWParameters.tcp
+        parameters.includePeerToPeer = true
+        let browser = NWBrowser(for: .bonjour(type: "_remotepairing._tcp", domain: "local."), using: parameters)
+        self.browser = browser
+        browser.browseResultsChangedHandler = { [weak self] results, _ in
+            guard let self, !self.finished else { return }
+            let candidates = results.compactMap { result -> (endpoint: NWEndpoint, isLoopback: Bool)? in
+                guard case .service = result.endpoint else { return nil }
+                return (result.endpoint, result.interfaces.contains { $0.name.hasPrefix("lo") })
+            }
+            guard let selected = candidates.first(where: { $0.isLoopback }) ?? candidates.first,
+                  self.selectedService == nil || (!self.selectedLoopback && selected.isLoopback) else { return }
+            self.selectedService = selected.endpoint
+            self.selectedLoopback = selected.isLoopback
+            self.connection?.cancel()
+            let connection = NWConnection(to: selected.endpoint, using: parameters)
+            self.connection = connection
+            connection.pathUpdateHandler = { [weak self, weak connection] path in
+                guard let self, let connection, self.connection === connection, !self.finished else { return }
+                if path.status == .satisfied { self.recordPort(from: connection) }
+            }
+            connection.stateUpdateHandler = { [weak self, weak connection] state in
+                guard let self, let connection, self.connection === connection, !self.finished else { return }
+                switch state {
+                case .ready, .waiting:
+                    self.recordPort(from: connection)
+                case .failed:
+                    self.finish()
+                default:
+                    break
+                }
+            }
+            connection.start(queue: self.queue)
+        }
+        browser.stateUpdateHandler = { [weak self] state in
+            if case .failed = state { self?.finish() }
+        }
+        browser.start(queue: queue)
+    }
+
+    private func recordPort(from connection: NWConnection) {
+        guard case .hostPort(_, let port) = connection.currentPath?.remoteEndpoint,
+              port.rawValue != 0 else { return }
+        resolvedPort = port.rawValue
+        finish()
+    }
+
+    private func finish() {
+        guard !finished else { return }
+        finished = true
+        browser?.cancel()
+        connection?.cancel()
+        completion.signal()
     }
 }
