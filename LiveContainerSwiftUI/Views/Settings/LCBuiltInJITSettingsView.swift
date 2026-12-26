@@ -221,6 +221,7 @@ struct LCBuiltInJITSettingsView: View {
                     .minimumScaleFactor(0.8)
                 Image(systemName: unknown ? "circle" : (ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"))
                     .foregroundStyle(unknown ? LCTheme.tertiaryLabel : (ok ? LCTheme.success : LCTheme.warning))
+                    .accessibilityHidden(true)
             }
         }
     }

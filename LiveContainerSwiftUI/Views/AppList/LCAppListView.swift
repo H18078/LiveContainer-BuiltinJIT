@@ -37,22 +37,22 @@ struct AppReplaceOption : Hashable {
 }
 
 struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
-    @State var didAppear = false
+    @State private var didAppear = false
     // ipa choosing stuff
-    @State var choosingIPA = false
-    @State var errorShow = false
-    @State var errorInfo = ""
+    @State private var choosingIPA = false
+    @State private var errorShow = false
+    @State private var errorInfo = ""
     
     // ipa installing stuff
-    @State var installprogressVisible = false
-    @State var installProgressPercentage : Float = 0.0
-    @State var installObserver : NSKeyValueObservation?
+    @State private var installprogressVisible = false
+    @State private var installProgressPercentage : Float = 0.0
+    @State private var installObserver : NSKeyValueObservation?
     
-    @State var installOptions: [AppReplaceOption]
+    @State private var installOptions: [AppReplaceOption]
     @StateObject var installReplaceAlert = AlertHelper<AppReplaceOption>()
     
-    @State var webViewOpened = false
-    @State var webViewURL : URL = URL(string: "about:blank")!
+    @State private var webViewOpened = false
+    @State private var webViewURL : URL = URL(string: "about:blank")!
     @StateObject private var webViewUrlInput = InputHelper()
     
     @EnvironmentObject var downloadHelper: DownloadHelper
@@ -65,8 +65,8 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     
     @StateObject private var generatedIconStyleSelector = AlertHelper<GeneratedIconStyle>()
     
-    @State var safariViewOpened = false
-    @State var safariViewURL = URL(string: "https://google.com")!
+    @State private var safariViewOpened = false
+    @State private var safariViewURL = URL(string: "https://google.com")!
     
     @State private var navigateTo : AnyView?
     @State private var isNavigationActive = false
@@ -129,19 +129,11 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
         }
     }
 
-    /// Drives the uninstall sheet. When the sheet closes (its Done state, a
-    /// cancel or a drag away) the target is cleared; after an uninstall the
-    /// delete-data sheet follows a beat later, so it presents on its own.
+    /// Drives the uninstall sheet: presented while there is a target. What
+    /// follows a closed sheet (the delete-data prompt) is handled by
+    /// `onChange(of: uninstallTarget)`.
     private var uninstallConfirmShown: Binding<Bool> {
-        Binding(get: { uninstallTarget != nil }, set: { shown in
-            guard !shown else { return }
-            uninstallTarget = nil
-            guard let app = pendingDeleteDataApp else { return }
-            pendingDeleteDataApp = nil
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                deleteDataTarget = app
-            }
-        })
+        Binding(get: { uninstallTarget != nil }, set: { if !$0 { uninstallTarget = nil } })
     }
 
     private var deleteDataConfirmShown: Binding<Bool> {
@@ -323,6 +315,16 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             isDestructive: true
         ) {
             deleteAppData()
+        }
+        // After an uninstall the delete-data sheet follows a beat after the
+        // uninstall sheet closed, so the next one is presented on its own.
+        .onChange(of: uninstallTarget) { _, target in
+            guard target == nil, let app = pendingDeleteDataApp else { return }
+            pendingDeleteDataApp = nil
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(600))
+                deleteDataTarget = app
+            }
         }
         .onAppear() {
             // Every app's model gets its delegate here: the JIT launch, the

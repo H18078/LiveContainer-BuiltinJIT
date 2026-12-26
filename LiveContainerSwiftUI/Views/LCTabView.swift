@@ -24,36 +24,65 @@ struct LCTabView: View {
     /// The tabs, in order: the sources and tweaks tabs need the primary
     /// LiveContainer (multiLCStatus 2 hides them). The bar is the system's own
     /// TabView bar (Liquid Glass on iOS 26), tinted with the app's accent.
+    @ViewBuilder
     private var tabs: some View {
-        TabView(selection: $sharedModel.selectedTab) {
-            if sharedModel.multiLCStatus != 2 {
-                LCSourcesView()
-                    .tabItem {
+        if #available(iOS 18.0, *) {
+            // The Tab API; titles are runtime-localized, hence the label view.
+            TabView(selection: $sharedModel.selectedTab) {
+                if sharedModel.multiLCStatus != 2 {
+                    Tab(value: LCTabIdentifier.sources) {
+                        LCSourcesView()
+                    } label: {
                         Label("lc.tabView.sources".loc, systemImage: "books.vertical.fill")
                     }
-                    .tag(LCTabIdentifier.sources)
-            }
-            LCAppListView()
-                .tabItem {
+                }
+                Tab(value: LCTabIdentifier.apps) {
+                    LCAppListView()
+                } label: {
                     Label("lc.tabView.apps".loc, systemImage: "square.stack.3d.up.fill")
                 }
-                .tag(LCTabIdentifier.apps)
-            if sharedModel.multiLCStatus != 2 {
-                LCTweaksView()
-                    .tabItem {
+                if sharedModel.multiLCStatus != 2 {
+                    Tab(value: LCTabIdentifier.tweaks) {
+                        LCTweaksView()
+                    } label: {
                         Label("lc.tabView.tweaks".loc, systemImage: "wrench.and.screwdriver.fill")
                     }
-                    .tag(LCTabIdentifier.tweaks)
-            }
-            LCSettingsView()
-                .tabItem {
+                }
+                Tab(value: LCTabIdentifier.settings) {
+                    LCSettingsView()
+                } label: {
                     Label("lc.tabView.settings".loc, systemImage: "gearshape.fill")
                 }
-                .tag(LCTabIdentifier.settings)
+            }
+        } else {
+            // iOS 17: tabItem and tag.
+            TabView(selection: $sharedModel.selectedTab) {
+                if sharedModel.multiLCStatus != 2 {
+                    LCSourcesView()
+                        .tabItem {
+                            Label("lc.tabView.sources".loc, systemImage: "books.vertical.fill")
+                        }
+                        .tag(LCTabIdentifier.sources)
+                }
+                LCAppListView()
+                    .tabItem {
+                        Label("lc.tabView.apps".loc, systemImage: "square.stack.3d.up.fill")
+                    }
+                    .tag(LCTabIdentifier.apps)
+                if sharedModel.multiLCStatus != 2 {
+                    LCTweaksView()
+                        .tabItem {
+                            Label("lc.tabView.tweaks".loc, systemImage: "wrench.and.screwdriver.fill")
+                        }
+                        .tag(LCTabIdentifier.tweaks)
+                }
+                LCSettingsView()
+                    .tabItem {
+                        Label("lc.tabView.settings".loc, systemImage: "gearshape.fill")
+                    }
+                    .tag(LCTabIdentifier.settings)
+            }
         }
-        // The theme colour for the selected tab.
-        .tint(LCTheme.accent)
-        .lcPageBackground()
     }
 
     var body: some View {
@@ -65,6 +94,9 @@ struct LCTabView: View {
                 tabs
             }
         }
+        // The theme colour for the selected tab.
+        .tint(LCTheme.accent)
+        .lcPageBackground()
         .downloadAlert(helper: downloadHelper)
         .environmentObject(downloadHelper)
         .alert("lc.common.error".loc, isPresented: $errorShow){
