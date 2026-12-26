@@ -214,11 +214,17 @@ enum LCBuiltInJIT {
                 continuation.resume(returning: RemotePairingPortResolver.resolve(fallback: 49152, timeout: timeout))
             }
         }
+        return storeResolvedPort(discovered)
+    }
+
+    /// Caches the resolved port (the first one wins: the listener keeps its
+    /// port until the iPhone restarts). Synchronous, so it can take the lock
+    /// from `resolvedPort`'s async context.
+    private static func storeResolvedPort(_ port: UInt16) -> UInt16 {
         portCacheLock.lock()
-        if cachedPort == nil { cachedPort = discovered }
-        let port = cachedPort ?? discovered
-        portCacheLock.unlock()
-        return port
+        defer { portCacheLock.unlock() }
+        if cachedPort == nil { cachedPort = port }
+        return cachedPort ?? port
     }
 
     /// Asks the helper to ready the device (reach it through the tunnel, mount
