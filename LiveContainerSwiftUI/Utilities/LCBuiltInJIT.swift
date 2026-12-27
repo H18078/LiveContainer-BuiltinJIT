@@ -215,7 +215,13 @@ enum LCBuiltInJIT {
         let port = await resolvedPort(timeout: min(2, lookupBudget))
         let probeBudget = timeout - Date().timeIntervalSince(started)
         guard probeBudget > 0.05 else { return .down }
-        return await probe(address: address, port: port, timeout: probeBudget)
+        let result = await probe(address: address, port: port, timeout: probeBudget)
+        if result == .up {
+            // Also remember the 49152 fallback once it answers: otherwise every
+            // launch pays the Bonjour timeout again when no advert is found.
+            _ = storeResolvedPort(port)
+        }
+        return result
     }
 
     private static func probe(address: String, port: UInt16, timeout: TimeInterval) async -> Tunnel {
@@ -288,9 +294,9 @@ enum LCBuiltInJIT {
 
     /// The Remote Pairing port: the one set in Settings; else the one this
     /// iPhone advertises on `_remotepairing._tcp` (its loopback one first),
-    /// remembered for this run: the listener keeps its port until the iPhone
-    /// restarts; else 49152. That fallback is not remembered, so a later look
-    /// can still find an advert that wasn't there before (after Wi-Fi joins).
+    /// remembered for this boot: the listener keeps its port until the iPhone
+    /// restarts; else 49152. The fallback is stored once a probe confirms it
+    /// answers (see probeTunnel).
     static func resolvedPort(timeout: TimeInterval = 2) async -> UInt16 {
         if let configured = configuredPort { return configured }
         if let cached = cachedResolvedPort { return cached }
