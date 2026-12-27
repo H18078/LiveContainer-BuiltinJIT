@@ -11,6 +11,11 @@ struct LiveContainerSwiftUIApp : SwiftUI.App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     
     init() {
+        // Register the on-device pairing's continued-processing handler as early
+        // as the UI starts; the AppDelegate call is an idempotent backup.
+        if #available(iOS 26.0, *) {
+            MainActor.assumeIsolated { LCSelfPair.registerAtLaunch() }
+        }
         // SwiftPieces components play their own clicks by default; LiveContainer stays quiet.
         UserDefaults.standard.set(true, forKey: "SwiftPiecesSoundsOff")
         let fm = FileManager()

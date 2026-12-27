@@ -269,7 +269,11 @@ private final class LCPairingHold {
             modern = hold
             return hold.begin(expired: expired)
         }
-        onChange?(false, "BGTaskScheduler.register refused the identifier")
+        if #available(iOS 26.0, *) {
+            onChange?(false, LCPairingHold26.failureReason)
+        } else {
+            onChange?(false, "BGTaskScheduler.register refused the identifier")
+        }
         return false
     }
 
@@ -284,10 +288,13 @@ private final class LCPairingHold {
 @available(iOS 26.0, *)
 @MainActor
 private final class LCPairingHold26 {
-    private static let identifier = "com.kdt.livecontainer.bgtask.pairing"
-    /// nil until register() was asked once: asking again after a refusal could
-    /// get the app killed, and the answer can't change within a process.
-    private static var registered: Bool?
+    private static let fallbackIdentifier = "com.kdt.livecontainer.bgtask.pairing"
+    /// The identifier submitted to BGTaskScheduler: an exact permitted identifier,
+    /// or a concrete one under a registered wildcard.
+    private static var submittedIdentifier = fallbackIdentifier
+    private static var registrationAttempted = false
+    private static var registered = false
+    static var failureReason = "BGTaskScheduler.register refused the identifier"
     private static weak var current: LCPairingHold26?
     private var task: BGContinuedProcessingTask?
     private var expired: (() -> Void)?
@@ -297,8 +304,20 @@ private final class LCPairingHold26 {
     var onChange: ((Bool, String?) -> Void)?
 
     static var supportsContinuedProcessing: Bool {
-        if let registered { return registered }
-        let ok = BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.identifier, using: .main) { task in
+        registerIfNeeded()
+        return registered
+    }
+
+    /// BackgroundTasks wants the launch handler registered before launch ends,
+    /// and kills the app if the same identifier is registered twice. Try the
+    /// exact identifier first (iOS 27 refuses wildcard registration), then a
+    /// wildcard for systems that accept one.
+    private static func registerIfNeeded() {
+        guard !registrationAttempted else { return }
+        registrationAttempted = true
+        let bundleID = Bundle.main.bundleIdentifier ?? "com.kdt.livecontainer"
+        let permitted = Bundle.main.object(forInfoDictionaryKey: "BGTaskSchedulerPermittedIdentifiers") as? [String] ?? []
+        let handler: @Sendable (BGTask) -> Void = { task in
             MainActor.assumeIsolated {
                 guard let task = task as? BGContinuedProcessingTask, let hold = Self.current, hold.waiting else {
                     task.setTaskCompleted(success: false)
@@ -307,15 +326,43 @@ private final class LCPairingHold26 {
                 hold.attach(task)
             }
         }
-        registered = ok
-        return ok
+        var exact = [bundleID + ".bgtask.pairing"]
+        if !exact.contains(fallbackIdentifier) {
+            exact.append(fallbackIdentifier)
+        }
+        for id in permitted where !id.contains("*") && !exact.contains(id) && id.hasPrefix(bundleID + ".") {
+            exact.append(id)
+        }
+        for id in exact where permitted.contains(id) {
+            let ok = BGTaskScheduler.shared.register(forTaskWithIdentifier: id, using: .main, launchHandler: handler)
+            NSLog("[LCSelfPair] BGTaskScheduler.register(%@) = %@", id, ok ? "YES" : "NO")
+            if ok {
+                submittedIdentifier = id
+                registered = true
+                return
+            }
+        }
+        for entry in permitted where entry.hasSuffix(".*") {
+            // The system accepts a wildcard registration on some versions; the
+            // submitted request still needs a concrete identifier under it.
+            let concrete = String(entry.dropLast()) + "pairing"
+            let ok = BGTaskScheduler.shared.register(forTaskWithIdentifier: entry, using: .main, launchHandler: handler)
+            NSLog("[LCSelfPair] BGTaskScheduler.register(%@) = %@ (wildcard for %@)", entry, ok ? "YES" : "NO", concrete)
+            if ok {
+                submittedIdentifier = concrete
+                registered = true
+                return
+            }
+        }
+        failureReason = "BGTaskScheduler.register refused the identifier (bundle \(bundleID), plist: \(permitted.joined(separator: ", ")))"
+        NSLog("[LCSelfPair] %@", failureReason)
     }
 
     func begin(expired: @escaping () -> Void) -> Bool {
         self.expired = expired
         Self.current = self
         waiting = true
-        let request = BGContinuedProcessingTaskRequest(identifier: Self.identifier,
+        let request = BGContinuedProcessingTaskRequest(identifier: Self.submittedIdentifier,
             title: "Pair with LiveContainer",
             subtitle: "Settings › Privacy & Security › Developer Mode")
         request.strategy = .fail
@@ -357,7 +404,7 @@ private final class LCPairingHold26 {
         ticking?.cancel()
         ticking = nil
         guard let task else {
-            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.identifier)
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.submittedIdentifier)
             return
         }
         if paired { task.updateTitle("Paired", subtitle: "Return to LiveContainer") }
