@@ -1,7 +1,8 @@
-# Builds every target in Debug and Release, and builds all shared schemes.
+# Builds all schemes (Debug), the standalone TestJITLess target, and archives
+# the LiveContainer scheme (Release).
 # Started by hand only (Actions > Run workflow, or the API).
-# The project has no unit/UI test target, so this is a full compile + static
-# check rather than an XCTest run.
+# The project has no unit/UI test target, so this is a full compile check
+# rather than an XCTest run.
 name: Verify Project
 
 on:
@@ -49,37 +50,27 @@ jobs:
       - name: List targets and schemes
         run: xcodebuild -project LiveContainer.xcodeproj -list
 
-      - name: Build all targets (Debug)
+      - name: Build standalone target TestJITLess (Debug)
         run: |
           mkdir -p logs
-          xcodebuild build -project LiveContainer.xcodeproj -alltargets \
+          xcodebuild build -project LiveContainer.xcodeproj -target TestJITLess \
             -configuration Debug -sdk iphoneos -arch arm64 \
-            CODE_SIGNING_ALLOWED=NO > logs/build-debug.log 2>&1
+            CODE_SIGNING_ALLOWED=NO > logs/TestJITLess.log 2>&1
           code=$?
-          echo "Debug build exit code: $code"
-          tail -n 150 logs/build-debug.log
-          exit $code
-
-      - name: Build all targets (Release)
-        run: |
-          xcodebuild build -project LiveContainer.xcodeproj -alltargets \
-            -configuration Release -sdk iphoneos -arch arm64 \
-            CODE_SIGNING_ALLOWED=NO > logs/build-release.log 2>&1
-          code=$?
-          echo "Release build exit code: $code"
-          tail -n 150 logs/build-release.log
+          echo "TestJITLess exit code: $code"
+          tail -n 80 logs/TestJITLess.log
           exit $code
 
       - name: Build all shared schemes (Debug)
         run: |
-          for s in LiveContainerSwiftUI LiveProcess; do
+          for s in LiveContainer LiveContainerSwiftUI LiveProcess; do
             echo "=== scheme $s ==="
             xcodebuild build -project LiveContainer.xcodeproj -scheme "$s" \
               -configuration Debug -sdk iphoneos -arch arm64 \
               -derivedDataPath DerivedData/Debug CODE_SIGNING_ALLOWED=NO > "logs/$s.log" 2>&1
             code=$?
             echo "$s exit code: $code"
-            tail -n 80 "logs/$s.log"
+            tail -n 120 "logs/$s.log"
             [ $code -eq 0 ] || exit $code
           done
 
