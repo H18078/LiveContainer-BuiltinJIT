@@ -1,0 +1,102 @@
+# Builds every target in Debug and Release, and builds all shared schemes.
+# Started by hand only (Actions > Run workflow, or the API).
+# The project has no unit/UI test target, so this is a full compile + static
+# check rather than an XCTest run.
+name: Verify Project
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Build all targets
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      scheme: LiveContainer
+      archive_path: archive
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Select Xcode 26.6
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '26.6'
+
+      - name: Cache StikJIT build
+        uses: actions/cache@v4
+        with:
+          path: Frameworks
+          key: stikjit-${{ hashFiles('Scripts/stikjit-address.patch', 'Scripts/fetch-stikjit.sh') }}
+
+      - name: Build StikJIT (built-in JIT helper)
+        run: |
+          command -v xcodegen >/dev/null 2>&1 || brew install xcodegen
+          chmod +x Scripts/fetch-stikjit.sh
+          ./Scripts/fetch-stikjit.sh
+
+      - name: List targets and schemes
+        run: xcodebuild -project LiveContainer.xcodeproj -list
+
+      - name: Build all targets (Debug)
+        run: |
+          mkdir -p logs
+          xcodebuild build -project LiveContainer.xcodeproj -alltargets \
+            -configuration Debug -sdk iphoneos -arch arm64 \
+            -derivedDataPath DerivedData/Debug > logs/build-debug.log 2>&1
+          code=$?
+          echo "Debug build exit code: $code"
+          tail -n 150 logs/build-debug.log
+          exit $code
+
+      - name: Build all targets (Release)
+        run: |
+          xcodebuild build -project LiveContainer.xcodeproj -alltargets \
+            -configuration Release -sdk iphoneos -arch arm64 \
+            -derivedDataPath DerivedData/Release > logs/build-release.log 2>&1
+          code=$?
+          echo "Release build exit code: $code"
+          tail -n 150 logs/build-release.log
+          exit $code
+
+      - name: Build all shared schemes (Debug)
+        run: |
+          for s in LiveContainerSwiftUI LiveProcess; do
+            echo "=== scheme $s ==="
+            xcodebuild build -project LiveContainer.xcodeproj -scheme "$s" \
+              -configuration Debug -sdk iphoneos -arch arm64 \
+              -derivedDataPath DerivedData/Debug > "logs/$s.log" 2>&1
+            code=$?
+            echo "$s exit code: $code"
+            tail -n 80 "logs/$s.log"
+            [ $code -eq 0 ] || exit $code
+          done
+
+      - name: Archive Release (LiveContainer scheme)
+        run: |
+          xcodebuild archive -archivePath "$archive_path" -scheme "$scheme" \
+            -project LiveContainer.xcodeproj -sdk iphoneos -arch arm64 \
+            -configuration Release > logs/archive.log 2>&1
+          code=$?
+          echo "Archive exit code: $code"
+          tail -n 150 logs/archive.log
+          exit $code
+
+      - name: Upload verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-logs
+          path: logs
+          if-no-files-found: ignore
