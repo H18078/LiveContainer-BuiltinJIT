@@ -53,8 +53,7 @@ jobs:
         run: |
           mkdir -p logs
           xcodebuild build -project LiveContainer.xcodeproj -alltargets \
-            -configuration Debug -sdk iphoneos -arch arm64 \
-            -derivedDataPath DerivedData/Debug > logs/build-debug.log 2>&1
+            -configuration Debug -sdk iphoneos -arch arm64 > logs/build-debug.log 2>&1
           code=$?
           echo "Debug build exit code: $code"
           tail -n 150 logs/build-debug.log
@@ -63,8 +62,7 @@ jobs:
       - name: Build all targets (Release)
         run: |
           xcodebuild build -project LiveContainer.xcodeproj -alltargets \
-            -configuration Release -sdk iphoneos -arch arm64 \
-            -derivedDataPath DerivedData/Release > logs/build-release.log 2>&1
+            -configuration Release -sdk iphoneos -arch arm64 > logs/build-release.log 2>&1
           code=$?
           echo "Release build exit code: $code"
           tail -n 150 logs/build-release.log
