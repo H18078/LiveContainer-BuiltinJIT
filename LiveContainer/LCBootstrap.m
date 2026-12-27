@@ -745,6 +745,12 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
         method_setImplementation(class_getInstanceMethod(swiftNSProcessInfo, selector), class_getMethodImplementation(NSProcessInfo.class, selector));
     }
     
+    // Flush pending preference removals (selected, LCBuiltInJIT…) to this
+    // app's own domain before the guest hooks point the current app identifier
+    // at the guest: a write still pending after that swap lands in the guest's
+    // domain instead, and `selected` would survive for the next launch to run
+    // the guest again.
+    [lcUserDefaults synchronize];
     // hook NSUserDefault before running libraries' initializers
     NUDGuestHooksInit();
     if ([guestAppInfo[@"helperProcessesSupport"] boolValue]) {
@@ -913,6 +919,26 @@ int LiveContainerMain(int argc, char *argv[]) {
 
     NSString *selectedApp = [lcUserDefaults stringForKey:@"selected"];
     NSString *selectedContainer = [lcUserDefaults stringForKey:@"selectedContainer"];
+    // `selected` is a one-shot command from the UI: it is written right before
+    // the app reopens itself into a guest, and removed below as the guest
+    // loads. A command that outlived its launch (the app was killed while it
+    // was starting, or the removal never reached this app's preferences) must
+    // not start the guest on a later launch: only honour one asked for just now.
+    // (LiveProcess sets its own `selected` right before this runs: no stamp.)
+    if (selectedApp && !isLiveProcess) {
+        NSDate *askedAt = [lcUserDefaults objectForKey:@"selectedAskedAt"];
+        NSTimeInterval age = [askedAt isKindOfClass:NSDate.class] ? -[askedAt timeIntervalSinceNow] : INFINITY;
+        if (age > 30.0) {
+            NSLog(@"[LCBootstrap] ignoring a stale selected app (%@, asked %.0f s ago)", selectedApp, age);
+            selectedApp = nil;
+            selectedContainer = nil;
+            [lcUserDefaults removeObjectForKey:@"selected"];
+            [lcUserDefaults removeObjectForKey:@"selectedContainer"];
+            [lcUserDefaults removeObjectForKey:@"selectedAskedAt"];
+            [lcUserDefaults removeObjectForKey:@"launchAppUrlScheme"];
+            [lcUserDefaults synchronize];
+        }
+    }
     NSString *launchUrl = nil;
     do {
         if(selectedApp) {
@@ -1040,10 +1066,17 @@ int LiveContainerMain(int argc, char *argv[]) {
     if (selectedApp || isSideStore) {
         [lcUserDefaults removeObjectForKey:@"selected"];
         [lcUserDefaults removeObjectForKey:@"selectedContainer"];
+        [lcUserDefaults removeObjectForKey:@"selectedAskedAt"];
         if(launchUrl) {
             lcLaunchURL = launchUrl;
             [lcUserDefaults removeObjectForKey:@"launchAppUrlScheme"];
         }
+        // Flush these now, while this is still this app's own preferences
+        // domain: the guest hooks below point the current app identifier at the
+        // guest, and a removal still pending then is written under the guest's
+        // identifier instead — `selected` would survive and run the guest again
+        // on the next launch.
+        [lcUserDefaults synchronize];
         // Built-in StikJIT: Settings (LCUtils.askForJIT) set LCBuiltInJIT and the
         // script ("universal", "legacy" or "js:<base64>") when the app was started
         // with the built-in enabler. Classic mode: LCJITHelper.appex attaches to

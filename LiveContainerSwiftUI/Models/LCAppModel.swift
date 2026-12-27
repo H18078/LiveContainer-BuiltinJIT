@@ -357,7 +357,16 @@ class LCAppModel: ObservableObject, Hashable {
                 // Multitask: the guest runs in LiveProcess.appex. Checks the setup and
                 // sets the app group flags LiveProcess waits on; the helper then attaches
                 // to its pid below (jitLaunch(withPID:)).
-                try await LCBuiltInJIT.prepareMultitask(script: jitLaunchScriptJs, appBundlePath: appInfo.bundlePath())
+                do {
+                    try await LCBuiltInJIT.prepareMultitask(script: jitLaunchScriptJs, appBundlePath: appInfo.bundlePath())
+                } catch {
+                    // The launch stops here, and `selected` was already written:
+                    // left there, the next launch would run this app by itself.
+                    UserDefaults.standard.removeObject(forKey: "selected")
+                    UserDefaults.standard.removeObject(forKey: "selectedContainer")
+                    UserDefaults.standard.removeObject(forKey: "selectedAskedAt")
+                    throw error
+                }
             }
             if multitask, #available(iOS 17.4, *) {
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in

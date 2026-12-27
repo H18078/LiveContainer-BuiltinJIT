@@ -1246,7 +1246,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             }
         }
         guard let result = await jitAlert.open(), result else {
-            UserDefaults.standard.removeObject(forKey: "selected")
+            clearPendingLaunchSelection()
             UserDefaults.standard.removeObject(forKey: LCBuiltInJIT.pendingKey)
             enableJITTask.cancel()
             return
@@ -1261,21 +1261,20 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     /// attaches before the guest loads there.
     private func builtInClassicJIT(script: String, classicMode: UInt, bundlePath: String?) async {
         guard #available(iOS 17.4, *) else {
-            await MainActor.run { showError("lc.jit.builtin.noIOS".loc) }
+            await failLaunch(with: "lc.jit.builtin.noIOS".loc)
             return
         }
         guard LCBuiltInJIT.hostHasGetTaskAllow else {
-            await MainActor.run { showError("lc.jit.builtin.noGetTaskAllow".loc) }
+            await failLaunch(with: "lc.jit.builtin.noGetTaskAllow".loc)
             return
         }
         guard LCBuiltInJIT.hasPairing else {
-            await MainActor.run { showError("lc.jit.builtin.needPairing".loc) }
+            await failLaunch(with: "lc.jit.builtin.needPairing".loc)
             return
         }
         let tunnel = await LCBuiltInJIT.probeTunnel()
         guard tunnel == .up else {
-            let message = LCBuiltInJIT.tunnelFailureMessage(tunnel)
-            await MainActor.run { showError(message) }
+            await failLaunch(with: LCBuiltInJIT.tunnelFailureMessage(tunnel))
             return
         }
         UserDefaults.standard.set(LCBuiltInJIT.scriptPayload(perAppBase64: script, appBundlePath: bundlePath), forKey: LCBuiltInJIT.scriptKey)
@@ -1283,6 +1282,21 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
         await MainActor.run {
             LCSharedUtils.launchToGuestApp(withClassicMode: classicMode)
         }
+    }
+
+    /// A launch that stops before relaunching (a check above failed): the
+    /// request's `selected` is already written, and left there the next launch
+    /// would run this app by itself.
+    private func failLaunch(with message: String) async {
+        clearPendingLaunchSelection()
+        await MainActor.run { showError(message) }
+    }
+
+    /// Clears the one-shot launch request `runApp` writes before relaunching.
+    private func clearPendingLaunchSelection() {
+        UserDefaults.standard.removeObject(forKey: "selected")
+        UserDefaults.standard.removeObject(forKey: "selectedContainer")
+        UserDefaults.standard.removeObject(forKey: "selectedAskedAt")
     }
 
     private func showError(_ message: String) {

@@ -124,6 +124,13 @@ NSString* FBSOpenApplicationOptionKeyPayloadURL = @"__PayloadURL";
 }
 
 + (BOOL)launchToGuestAppWithClassicMode:(NSUInteger)classicMode {
+    // When the relaunch was asked for: LCBootstrap only honours a `selected`
+    // that is this fresh, so a leftover can't start the guest on a later launch.
+    // Synced now: this process kills itself as soon as the open request goes
+    // through, so everything the launch depends on (selected, the JIT flags)
+    // must already be in the preferences daemon.
+    [lcUserDefaults setObject:[NSDate date] forKey:@"selectedAskedAt"];
+    [lcUserDefaults synchronize];
     void (^completionHandler)(BOOL) = ^(BOOL success) {
         // syscall(SYS_ptrace, PT_DENY_ATTACH, 0, 0, 0);
         __asm__ __volatile__ (
