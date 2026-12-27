@@ -389,42 +389,6 @@ static void LCJITDiagFlush(void) {
     [lcUserDefaults synchronize];
 }
 
-// The helper runs in its own process; Darwin notifications carry the few
-// stage marks back here, so "Last Launch" can show where attaching spent
-// its time.
-static void LCBuiltInJITHelperNotification(CFNotificationCenterRef center, void *observer,
-                                           CFNotificationName name, const void *object,
-                                           CFDictionaryRef userInfo) {
-    NSString *event = (__bridge NSString *)name;
-    NSString *label = nil;
-    if ([event hasSuffix:@".enter"]) label = @"helper started";
-    else if ([event hasSuffix:@".attaching"]) label = @"helper attaching";
-    else if ([event hasSuffix:@".running"]) label = @"helper connected, running script";
-    else if ([event hasSuffix:@".prepare"]) label = @"helper checking DDI";
-    if (!label) return;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if (lcJITDiagLines) LCJITDiag(@"%@", label);
-    });
-}
-
-static void LCBuiltInJITObserveHelper(void) {
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        CFNotificationCenterRef center = CFNotificationCenterGetDarwinNotifyCenter();
-        NSArray<NSString *> *events = @[
-            @"com.kdt.livecontainer.jithelper.enter",
-            @"com.kdt.livecontainer.jithelper.attaching",
-            @"com.kdt.livecontainer.jithelper.running",
-            @"com.kdt.livecontainer.jithelper.prepare",
-        ];
-        for (NSString *event in events) {
-            CFNotificationCenterAddObserver(center, NULL, LCBuiltInJITHelperNotification,
-                                           (__bridge CFStringRef)event, NULL,
-                                           CFNotificationSuspensionBehaviorDeliverImmediately);
-        }
-    });
-}
-
 // Walks the low window (0x100000000-0x180000000), where an `_M` region has to
 // fit: leaves the gaps of 256 MiB or more in *summary and returns the largest.
 static vm_size_t LCJITScanLowWindow(NSString **summary) {
@@ -849,7 +813,6 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
     if(![guestAppInfo[@"dontInjectTweakLoader"] boolValue]) {
         tweakLoaderLoaded = true;
     }
-    if (lcJITDiagLines) LCJITDiag(@"guest setup done, loading executable");
     
     // Preload executable to bypass RT_NOLOAD
     appMainImageIndex = _dyld_image_count();
@@ -879,7 +842,6 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
         *path = oldPath;
         return appError;
     }
-    if (lcJITDiagLines) LCJITDiag(@"guest executable loaded");
     
     if([guestAppInfo[@"dontInjectTweakLoader"] boolValue] && ![guestAppInfo[@"dontLoadTweakLoader"] boolValue]) {
         tweakLoaderLoaded = true;
@@ -926,7 +888,6 @@ static NSString* invokeAppMain(NSString *selectedApp, NSString *selectedContaine
 
     // Go!
     NSLog(@"[LCBootstrap] jumping to main %p", appMain);
-    if (lcJITDiagLines) LCJITDiag(@"entering guest main");
     int ret;
     if(!is32bit) {
         argv[0] = (char *)appExecPath;
@@ -1152,7 +1113,6 @@ int LiveContainerMain(int argc, char *argv[]) {
             // Only the universal script probes with brk #0x69, and `_M` regions
             // are a universal-protocol thing: the low hole is for those.
             BOOL universal = [jitScript isEqualToString:@"universal"];
-            LCBuiltInJITObserveHelper();
             if (universal) {
                 LCBuiltInJITLowHoleBegin();
                 LCJITHelperSetLowHoleFlag(lcJITHole ? (uintptr_t)&lcJITLowHoleFlag : 0);
@@ -1171,7 +1131,6 @@ int LiveContainerMain(int argc, char *argv[]) {
             if (universal) {
                 LCBuiltInJITWatchHoleRelease(2.5);
             }
-            if (lcJITDiagLines) LCJITDiag(@"debugger attached, launching guest");
             NSLog(@"[LCBootstrap] built-in StikJIT: debugger attached");
         } else if (isLiveProcess && ([lcSharedDefaults boolForKey:@"LCBuiltInJITShared"] || [lcUserDefaults boolForKey:@"LCBuiltInJITShared"])) {
             NSString *waitError = nil;
