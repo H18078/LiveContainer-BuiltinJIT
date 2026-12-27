@@ -46,6 +46,9 @@ enum LCBuiltInJIT {
     /// when the boot changes (the listener may get another port after a restart).
     private static let resolvedPortKey = "LCBuiltInJITResolvedPort"
     private static let resolvedPortBootKey = "LCBuiltInJITResolvedPortBoot"
+    /// Boot on which the developer disk image was seen usable; the helper skips
+    /// its probe + image-mounter check while this matches the current boot.
+    private static let devicePreparedBootKey = "LCBuiltInJITDDIReadyBoot"
     /// Optional: the address the VPN's local loopback carries back to this
     /// iPhone. Empty or unset (or not an IPv4 address): 10.7.0.1.
     static let deviceIPKey = "LCBuiltInJITDeviceIP"
@@ -108,6 +111,18 @@ enum LCBuiltInJIT {
         let stored = defaults.integer(forKey: resolvedPortKey)
         guard stored > 0, stored <= 65535 else { return nil }
         return UInt16(stored)
+    }
+
+    /// The developer disk image answers on this boot: let the next helper
+    /// request skip StikJIT's endpoint probe and DDI-mount check.
+    static func markDevicePrepared() {
+        guard let bootID else { return }
+        UserDefaults.standard.set(bootID, forKey: devicePreparedBootKey)
+    }
+
+    /// The image is not mounted (or its state is unknown now): prepare fully.
+    static func clearDevicePrepared() {
+        UserDefaults.standard.removeObject(forKey: devicePreparedBootKey)
     }
 
     /// The Remote Pairing port picked in Settings, nil for Auto.
@@ -341,6 +356,7 @@ enum LCBuiltInJIT {
         let ok = (reply["ok"] as? Bool) ?? false
         let summary = (reply["summary"] as? String) ?? ""
         let log = (reply["log"] as? [String]) ?? []
+        if ok { markDevicePrepared() }
         return (ok, summary, log)
     }
 
@@ -367,6 +383,11 @@ enum LCBuiltInJIT {
         guard let reply = LCJITHelperRun(request, timeout, &error) else { return nil }
         let txm = reply["txm"] as? Bool
         let mounted = reply["ddiMounted"] as? Bool
+        if mounted == true {
+            markDevicePrepared()
+        } else if mounted == false {
+            clearDevicePrepared()
+        }
         let files = (reply["ddiFiles"] as? NSNumber)?.intValue ?? 0
         let bytes = (reply["ddiBytes"] as? NSNumber)?.int64Value ?? 0
         return HelperStatus(txmPresent: txm, ddiMounted: mounted, ddiFiles: files, ddiBytes: bytes)
