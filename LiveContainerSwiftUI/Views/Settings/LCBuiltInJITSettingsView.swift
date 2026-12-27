@@ -449,14 +449,8 @@ struct LCBuiltInJITSettingsView: View {
         pair.onPublished = { [self] in
             self.selfPairNote = "lc.jit.builtin.selfPairWaiting".loc
         }
-        pair.onContinued = { [self] running, failure in
-            if running {
-                self.selfPairHold = "lc.jit.builtin.selfPairContinued".loc
-            } else if let failure = failure {
-                self.selfPairHold = "lc.jit.builtin.selfPairShortWindow %@".localizeWithFormat(failure)
-            } else {
-                self.selfPairHold = ""
-            }
+        pair.onContinued = { [self] running, _ in
+            self.selfPairHold = running ? "lc.jit.builtin.selfPairContinued".loc : ""
         }
         pair.start { [self] result in
             self.selfPairing = false
