@@ -1269,7 +1269,8 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             await failLaunch(with: LCBuiltInJIT.tunnelFailureMessage(tunnel))
             return
         }
-        UserDefaults.standard.set(LCBuiltInJIT.scriptPayload(perAppBase64: script, appBundlePath: bundlePath), forKey: LCBuiltInJIT.scriptKey)
+        let payload = await LCBuiltInJIT.scriptPayloadAsync(perAppBase64: script, appBundlePath: bundlePath)
+        UserDefaults.standard.set(payload, forKey: LCBuiltInJIT.scriptKey)
         UserDefaults.standard.set(Date.now, forKey: LCBuiltInJIT.askedAtKey)
         UserDefaults.standard.set(true, forKey: LCBuiltInJIT.pendingKey)
         await MainActor.run {
@@ -1298,14 +1299,19 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     }
 
     func jitLaunch(withPID pid: Int, withScript script: String? = nil, appName: String, bundlePath: String?) async {
+        let enablerType = JITEnablerType(rawValue: LCUtils.appGroupUserDefault.integer(forKey: "LCJITEnablerType"))
+        var builtInPayload: String?
+        if enablerType == .builtInStikJIT {
+            // Scanning a cold app bundle is expensive; keep it off the main thread.
+            builtInPayload = await LCBuiltInJIT.scriptPayloadAsync(perAppBase64: script, appBundlePath: bundlePath)
+        }
         await MainActor.run {
-            if JITEnablerType(rawValue: LCUtils.appGroupUserDefault.integer(forKey: "LCJITEnablerType")) == .builtInStikJIT {
+            if enablerType == .builtInStikJIT, let builtInPayload {
                 // Built-in StikJIT (multitask): the guest is in LiveProcess.appex, which
                 // waits for the debugger (LCBootstrap.m). The helper attaches to its pid
                 // from this process and runs the app's script.
-                let payload = LCBuiltInJIT.scriptPayload(perAppBase64: script, appBundlePath: bundlePath)
                 var helperError: NSString?
-                if !LCJITHelperAttachInBackground(Int32(pid), payload, &helperError) {
+                if !LCJITHelperAttachInBackground(Int32(pid), builtInPayload, &helperError) {
                     LCBuiltInJIT.cancelMultitask()
                     errorInfo = helperError.map { $0 as String } ?? "Built-in StikJIT couldn't start its helper."
                     errorShow = true
@@ -1315,7 +1321,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             let encodedData = script?.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)
                 
             
-            if let jitEnabler = JITEnablerType(rawValue: LCUtils.appGroupUserDefault.integer(forKey: "LCJITEnablerType")) {
+            if let jitEnabler = enablerType {
                 if jitEnabler == .StosDebug || jitEnabler == .StosDebugLC {
                     let encoded = encodedData.map { "&script=\($0)" } ?? ""
                     if jitEnabler == .StosDebugLC {

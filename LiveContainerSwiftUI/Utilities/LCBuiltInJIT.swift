@@ -41,6 +41,11 @@ enum LCBuiltInJIT {
     /// Optional: the Remote Pairing port, when 49152 isn't it. The helper sends
     /// it to StikJIT; unset, StikJIT looks for the port itself.
     static let portKey = "LCBuiltInJITPort"
+    /// The Remote Pairing port found on this boot, kept so the next launch can
+    /// hand it to the helper without running Bonjour discovery again. Cleared
+    /// when the boot changes (the listener may get another port after a restart).
+    private static let resolvedPortKey = "LCBuiltInJITResolvedPort"
+    private static let resolvedPortBootKey = "LCBuiltInJITResolvedPortBoot"
     /// Optional: the address the VPN's local loopback carries back to this
     /// iPhone. Empty or unset (or not an IPv4 address): 10.7.0.1.
     static let deviceIPKey = "LCBuiltInJITDeviceIP"
@@ -75,6 +80,34 @@ enum LCBuiltInJIT {
         portCacheLock.lock()
         cachedPort = nil
         portCacheLock.unlock()
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: resolvedPortKey)
+        defaults.removeObject(forKey: resolvedPortBootKey)
+    }
+
+    private static let bootID: String? = {
+        var bootTime = timeval()
+        var size = MemoryLayout<timeval>.size
+        var mib = [CTL_KERN, KERN_BOOTTIME]
+        let result = mib.withUnsafeMutableBufferPointer { buffer in
+            sysctl(buffer.baseAddress!, 2, &bootTime, &size, nil, 0)
+        }
+        guard result == 0 else { return nil }
+        return "\(bootTime.tv_sec)"
+    }()
+
+    private static func persistedResolvedPort() -> UInt16? {
+        let defaults = UserDefaults.standard
+        guard let savedBoot = defaults.string(forKey: resolvedPortBootKey) else { return nil }
+        guard let bootID, savedBoot == bootID else {
+            // A new boot: the Remote Pairing listener may be on another port.
+            defaults.removeObject(forKey: resolvedPortKey)
+            defaults.removeObject(forKey: resolvedPortBootKey)
+            return nil
+        }
+        let stored = defaults.integer(forKey: resolvedPortKey)
+        guard stored > 0, stored <= 65535 else { return nil }
+        return UInt16(stored)
     }
 
     /// The Remote Pairing port picked in Settings, nil for Auto.
@@ -162,7 +195,30 @@ enum LCBuiltInJIT {
     static func probeTunnel(timeout: TimeInterval = 2.5) async -> Tunnel {
         let address = deviceIP
         guard routesThroughTunnel(address) else { return .notThroughTunnel }
-        let port = await resolvedPort()
+        let started = Date()
+        if let configured = configuredPort {
+            return await probe(address: address, port: configured, timeout: timeout)
+        }
+        if let cached = cachedResolvedPort {
+            // A cached port should answer at once on loopback. Give it only a
+            // short try so a restarted listener (new port) falls through to a
+            // fresh lookup instead of eating the whole timeout.
+            let cachedResult = await probe(address: address, port: cached, timeout: min(timeout, 0.75))
+            if cachedResult == .up { return .up }
+            if cachedResult == .localNetworkDenied || cachedResult == .listenerClosedOnMobileData {
+                return cachedResult
+            }
+            forgetResolvedPort()
+        }
+        let lookupBudget = timeout - Date().timeIntervalSince(started)
+        guard lookupBudget > 0.1 else { return .down }
+        let port = await resolvedPort(timeout: min(2, lookupBudget))
+        let probeBudget = timeout - Date().timeIntervalSince(started)
+        guard probeBudget > 0.05 else { return .down }
+        return await probe(address: address, port: port, timeout: probeBudget)
+    }
+
+    private static func probe(address: String, port: UInt16, timeout: TimeInterval) async -> Tunnel {
         guard let endpointPort = NWEndpoint.Port(rawValue: port) else { return .down }
         let connection = NWConnection(host: NWEndpoint.Host(address), port: endpointPort, using: .tcp)
         let queue = DispatchQueue(label: "com.kdt.livecontainer.jit.tunnel-probe")
@@ -220,10 +276,14 @@ enum LCBuiltInJIT {
     private static let portCacheLock = NSLock()
     private static var cachedPort: UInt16?
 
-    /// The port the probe resolved this run of the app, if it did.
+    /// The port the probe resolved this boot, if it did. Kept in memory for
+    /// this process and in standard defaults for the next launch into the guest.
     static var cachedResolvedPort: UInt16? {
         portCacheLock.lock(); defer { portCacheLock.unlock() }
-        return cachedPort
+        if let cachedPort { return cachedPort }
+        guard let stored = persistedResolvedPort() else { return nil }
+        cachedPort = stored
+        return stored
     }
 
     /// The Remote Pairing port: the one set in Settings; else the one this
@@ -248,9 +308,15 @@ enum LCBuiltInJIT {
     /// from `resolvedPort`'s async context.
     private static func storeResolvedPort(_ port: UInt16) -> UInt16 {
         portCacheLock.lock()
-        defer { portCacheLock.unlock() }
         if cachedPort == nil { cachedPort = port }
-        return cachedPort ?? port
+        let resolved = cachedPort ?? port
+        portCacheLock.unlock()
+        if let bootID {
+            let defaults = UserDefaults.standard
+            defaults.set(Int(resolved), forKey: resolvedPortKey)
+            defaults.set(bootID, forKey: resolvedPortBootKey)
+        }
+        return resolved
     }
 
     /// Asks the helper to ready the device (reach it through the tunnel, mount
@@ -323,10 +389,50 @@ enum LCBuiltInJIT {
     /// universal.js; one that only has `brk #0x69` wants legacy.js. The main
     /// executable first, then the dylibs and frameworks beside it. nil when
     /// neither instruction is there.
+    ///
+    /// The result is cached per bundle against its files' sizes and
+    /// modification dates: apps are large and the scan runs on every launch.
     static func detectedScriptKind(appBundlePath: String?) -> String? {
         guard let bundlePath = appBundlePath else { return nil }
-        let fm = FileManager.default
         let bundle = URL(fileURLWithPath: bundlePath)
+        let files = scriptScanFiles(in: bundle)
+        let fingerprint = scriptScanFingerprint(files)
+        let kindKey = "LCBuiltInJITDetectedScriptKind." + bundlePath
+        let fingerprintKey = "LCBuiltInJITDetectedScriptFingerprint." + bundlePath
+        let defaults = UserDefaults.standard
+        if defaults.string(forKey: fingerprintKey) == fingerprint,
+           let cached = defaults.string(forKey: kindKey) {
+            return cached == "none" ? nil : cached
+        }
+
+        let universal = Data(universalBreakpoint)
+        let legacy = Data(legacyBreakpoint)
+        var sawLegacy = false
+        var detected: String?
+        for (index, url) in files.enumerated() {
+            guard let data = try? Data(contentsOf: url, options: .alwaysMapped) else { continue }
+            if data.range(of: universal) != nil {
+                detected = "universal"
+                break
+            }
+            if data.range(of: legacy) != nil {
+                // The main executable decides on its own: its `brk #0x69`
+                // means legacy, whatever an embedded framework holds.
+                if index == 0 {
+                    detected = "legacy"
+                    break
+                }
+                sawLegacy = true
+            }
+        }
+        if detected == nil, sawLegacy { detected = "legacy" }
+        defaults.set(detected ?? "none", forKey: kindKey)
+        defaults.set(fingerprint, forKey: fingerprintKey)
+        return detected
+    }
+
+    private static func scriptScanFiles(in bundle: URL) -> [URL] {
+        let fm = FileManager.default
         var files: [URL] = []
         if let info = NSDictionary(contentsOf: bundle.appendingPathComponent("Info.plist")),
            let executable = info["CFBundleExecutable"] as? String {
@@ -341,20 +447,18 @@ enum LCBuiltInJIT {
                 }
             }
         }
-        let universal = Data(universalBreakpoint)
-        let legacy = Data(legacyBreakpoint)
-        var sawLegacy = false
-        for (index, url) in files.enumerated() {
-            guard let data = try? Data(contentsOf: url, options: .alwaysMapped) else { continue }
-            if data.range(of: universal) != nil { return "universal" }
-            if data.range(of: legacy) != nil {
-                // The main executable decides on its own: its `brk #0x69`
-                // means legacy, whatever an embedded framework holds.
-                if index == 0 { return "legacy" }
-                sawLegacy = true
-            }
+        return files
+    }
+
+    private static func scriptScanFingerprint(_ files: [URL]) -> String {
+        var parts: [String] = []
+        for url in files {
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+            let size = values?.fileSize ?? -1
+            let mtime = values?.contentModificationDate?.timeIntervalSince1970 ?? -1
+            parts.append("\(url.path)|\(size)|\(mtime)")
         }
-        return sawLegacy ? "legacy" : nil
+        return parts.sorted().joined(separator: "\n")
     }
 
     /// The "script" string the helper takes: the app's own script (base64 of
@@ -372,6 +476,14 @@ enum LCBuiltInJIT {
         }
     }
 
+    /// `scriptPayload`, off the main thread: on a cache miss it maps and scans
+    /// the app's executable and frameworks.
+    static func scriptPayloadAsync(perAppBase64: String?, appBundlePath: String? = nil) async -> String {
+        await Task.detached(priority: .userInitiated) {
+            LCBuiltInJIT.scriptPayload(perAppBase64: perAppBase64, appBundlePath: appBundlePath)
+        }.value
+    }
+
     /// Multitask: the guest runs in LiveProcess.appex. Checks what the helper
     /// needs, then sets the app group flags LiveProcess waits on (LCBootstrap.m)
     /// while LiveContainer (this process) starts the helper to attach to its
@@ -387,7 +499,7 @@ enum LCBuiltInJIT {
         guard tunnel == .up else {
             throw tunnelFailureMessage(tunnel)
         }
-        let payload = scriptPayload(perAppBase64: script, appBundlePath: appBundlePath)
+        let payload = await scriptPayloadAsync(perAppBase64: script, appBundlePath: appBundlePath)
         let defaults = LCUtils.appGroupUserDefault
         defaults.set(payload, forKey: sharedScriptKey)
         defaults.set(true, forKey: sharedPendingKey)

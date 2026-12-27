@@ -14,6 +14,7 @@
 #import "utils.h"
 
 #import <dlfcn.h>
+#import <sys/sysctl.h>
 #import <sys/time.h>
 #import <unistd.h>
 
@@ -277,6 +278,22 @@ static void LCJITStoreResult(NSDictionary *reply, NSString *failure) {
     [defaults synchronize];
 }
 
+/// Identifies this boot: the resolved Remote Pairing port is only safe to reuse
+/// until the iPhone restarts (the listener may get another port then).
+static NSString *LCJITBootID(void) {
+    static NSString *bootID;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        struct timeval bootTime;
+        size_t size = sizeof(bootTime);
+        int mib[2] = {CTL_KERN, KERN_BOOTTIME};
+        if (sysctl(mib, 2, &bootTime, &size, NULL, 0) == 0) {
+            bootID = [NSString stringWithFormat:@"%lld", (long long)bootTime.tv_sec];
+        }
+    });
+    return bootID;
+}
+
 /// The "enable" request for `pid`: pairing bytes from LCJITPairingPath() and
 /// the script ("universal", "legacy" or "js:<base64>"). Nil and `message` set
 /// when there is no pairing file or no helper.
@@ -296,10 +313,20 @@ static NSMutableDictionary *LCJITEnableRequest(pid_t pid, NSString *_Nullable sc
         @"pairing": pairing,
         @"script": script.length ? script : @"universal",
     } mutableCopy];
-    NSString *deviceIP = [[[NSUserDefaults standardUserDefaults] stringForKey:@"LCBuiltInJITDeviceIP"]
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    NSString *deviceIP = [[defaults stringForKey:@"LCBuiltInJITDeviceIP"]
                           stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (deviceIP.length) request[@"deviceIP"] = deviceIP;
-    NSInteger port = [[NSUserDefaults standardUserDefaults] integerForKey:@"LCBuiltInJITPort"];
+    NSInteger port = [defaults integerForKey:@"LCBuiltInJITPort"];
+    if (port <= 0 || port > 65535) {
+        // Reuse the port LiveContainer resolved this boot, so StikJIT doesn't
+        // have to search Bonjour for it again when every app launches.
+        NSString *bootID = LCJITBootID();
+        NSString *savedBoot = [defaults stringForKey:@"LCBuiltInJITResolvedPortBoot"];
+        if (bootID && [savedBoot isEqualToString:bootID]) {
+            port = [defaults integerForKey:@"LCBuiltInJITResolvedPort"];
+        }
+    }
     if (port > 0 && port <= 65535) request[@"port"] = @(port);
     if (lcJITLowHoleFlagAddress) request[@"flag"] = @(lcJITLowHoleFlagAddress);
     return request;
