@@ -40,6 +40,7 @@
 // disk image when needed, attaches, and runs the script.
 
 import Foundation
+import CoreFoundation
 import Network
 #if canImport(StikJIT)
 import StikJIT
@@ -50,8 +51,15 @@ final class LCJITHelper: NSObject, NSExtensionRequestHandling {
     /// StikJIT's calls block and must run in order, one at a time.
     private static let queue = DispatchQueue(label: "com.kdt.livecontainer.jithelper")
 
+    /// Stage marks for the host's "Last Launch" diagnostics (LCBootstrap).
+    private static func notifyHost(_ event: String) {
+        let name = CFNotificationName(("com.kdt.livecontainer.jithelper." + event) as CFString)
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), name, nil, nil, true)
+    }
+
     func beginRequest(with context: NSExtensionContext) {
         let request = (context.inputItems.first as? NSExtensionItem)?.userInfo ?? [:]
+        Self.notifyHost("enter")
         Self.queue.async {
             var lines: [String] = []
             var reply: [String: Any] = [:]
@@ -83,10 +91,15 @@ final class LCJITHelper: NSObject, NSExtensionRequestHandling {
         let scriptName = request["script"] as? String ?? "universal"
         #if canImport(StikJIT)
         let chosen = try script(named: scriptName, flag: flagAddress(request), log: log)
+        let progress: (String) -> Void = { line in
+            if line.hasPrefix("Running ") { Self.notifyHost("running") }
+            log(line)
+        }
         let attach: (Bool) throws -> String = { skipPrepare in
             try withPairingFile(request) { pairingURL in
                 let started = Date.now
                 let config = configuration(request, log: log)
+                Self.notifyHost("attaching")
                 if skipPrepare {
                     // The host saw the developer disk image mounted this boot:
                     // skip StikJIT's probe + image-mounter check and go straight
@@ -97,7 +110,7 @@ final class LCJITHelper: NSObject, NSExtensionRequestHandling {
                         pairingFile: pairingURL,
                         configuration: config,
                         script: chosen,
-                        progress: { line in log(line) })
+                        progress: progress)
                 } else {
                     log("attaching to \(pid) with \(scriptName)")
                     try StikJIT.enableJIT(
@@ -106,8 +119,11 @@ final class LCJITHelper: NSObject, NSExtensionRequestHandling {
                         ddiPaths: ddiPaths,
                         configuration: config,
                         script: chosen,
-                        preparationProgress: { stage in log("prepare: \(stage)") },
-                        progress: { line in log(line) })
+                        preparationProgress: { stage in
+                            if case .checkingReachability = stage { Self.notifyHost("prepare") }
+                            log("prepare: \(stage)")
+                        },
+                        progress: progress)
                 }
                 return String(format: "attached, script ended after %.1f s", Date.now.timeIntervalSince(started))
             }
