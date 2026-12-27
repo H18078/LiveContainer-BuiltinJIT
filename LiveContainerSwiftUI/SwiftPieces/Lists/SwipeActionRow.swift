@@ -130,7 +130,11 @@ public struct SwipeActionRow<Content: View>: View {
             .contentShape(card)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rowWidth = $0 }
         .simultaneousGesture(TapGesture().onEnded { if isOpen, !leaving { settle(to: nil) } })
-        .gesture(drag)
+        // Run alongside the enclosing ScrollView: `.gesture` claims the touch
+        // before the scroll view's pan can begin, which stops the apps list from
+        // scrolling when a drag starts on a row. Vertical drags are ignored by
+        // `drag`, horizontal ones swipe the row.
+        .simultaneousGesture(drag)
         .onAppear { buds.place(followers) }
         // Actions added later start out in their slots.
         .onChange(of: followers) { _, ids in if !swallowed { buds.place(ids) } }

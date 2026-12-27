@@ -179,7 +179,10 @@ final class AltStoreSourcesViewModel: ObservableObject {
         
         sources.append(SourceItem(url: normalizedURL, isLoading: true))
         persistSources()
-        await refreshSource(url: normalizedURL)
+        // Show the new source straight away and refresh in the background;
+        // waiting for the network here left the Add button unresponsive on a
+        // slow or unreachable source.
+        Task { await refreshSource(url: normalizedURL) }
         return nil
     }
     
@@ -601,7 +604,7 @@ struct LCSourcesView: View {
                 viewModel: viewModel,
                 isPresented: $isManagingSources,
                 onAdd: { rawValue in
-                    await handleAddSource(rawValue)
+                    await viewModel.addSource(from: rawValue)
                 }
             )
             .presentationDetents([.large])
@@ -669,15 +672,15 @@ struct LCSourcesView: View {
     }
     
     @MainActor
-    private func handleAddSource(_ rawValue: String) async -> Bool {
+    private func handleAddSource(_ rawValue: String) async {
         let trimmed = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        let error = await viewModel.addSource(from: trimmed)
-        if let error {
-            errorMessage = error
-            return false
+        guard !trimmed.isEmpty else {
+            errorMessage = "lc.sources.error.invalidUrl".loc
+            return
         }
-        return true
+        if let error = await viewModel.addSource(from: trimmed) {
+            errorMessage = error
+        }
     }
     
     @MainActor
@@ -727,10 +730,11 @@ struct LCSourcesView: View {
 private struct ManageSourcesSheet: View {
     @ObservedObject var viewModel: AltStoreSourcesViewModel
     @Binding var isPresented: Bool
-    let onAdd: (String) async -> Bool
+    let onAdd: (String) async -> String?
     
     @State private var manualSourceValue = ""
     @State private var isAddingManual = false
+    @State private var addError: String?
     @State private var sourcePendingRemoval: AltStoreSourcesViewModel.SourceItem?
     @FocusState private var isManualFieldFocused: Bool
     
@@ -760,12 +764,16 @@ private struct ManageSourcesSheet: View {
                                 text: $manualSourceValue,
                                 prompt: "https://example.com/source.json",
                                 leading: Image(systemName: "link"),
+                                error: addError,
                                 textContentType: .URL,
                                 keyboardType: .URL,
                                 submitLabel: .done,
                                 onSubmit: { attemptManualAdd() }
                             )
                             .focused($isManualFieldFocused)
+                            .onChange(of: manualSourceValue) { _, _ in
+                                if addError != nil { addError = nil }
+                            }
 
                             Button {
                                 attemptManualAdd()
@@ -783,6 +791,7 @@ private struct ManageSourcesSheet: View {
                                 .frame(maxWidth: .infinity)
                             }
                             .buttonStyle(.elastic(.lcAccent))
+                            .disabled(isAddingManual)
                     }
                 }
             }
@@ -865,13 +874,23 @@ private struct ManageSourcesSheet: View {
     
     private func attemptManualAdd() {
         let trimmed = manualSourceValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !isAddingManual else { return }
+        guard !isAddingManual else { return }
+        guard !trimmed.isEmpty else {
+            addError = "lc.sources.error.invalidUrl".loc
+            isManualFieldFocused = true
+            return
+        }
+        addError = nil
         isAddingManual = true
         Task {
-            let success = await onAdd(trimmed)
-            if success {
+            let error = await onAdd(trimmed)
+            if let error {
+                addError = error
+                isManualFieldFocused = true
+            } else {
                 manualSourceValue = ""
                 isManualFieldFocused = false
+                isPresented = false
             }
             isAddingManual = false
         }
