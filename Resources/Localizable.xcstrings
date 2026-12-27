@@ -39537,6 +39537,236 @@
           }
         }
       }
+    },
+    "lc.jit.builtin.selfPair" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pair This iPhone…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本机配对…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "本機配對…"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.selfPairCancel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel Pairing"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消配对"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "取消配對"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.selfPairSubtitle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS 27: approve LiveContainer in Settings › Privacy & Security › Developer Mode."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS 27：在 设置 › 隐私与安全性 › 开发者模式 中批准 LiveContainer。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS 27：在 設定 › 隱私權與安全性 › 開發者模式 中核准 LiveContainer。"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.selfPairStarting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在启动…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在啟動…"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.selfPairWaiting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for approval: Settings › Privacy & Security › Developer Mode › Pair with LiveContainer."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待批准：设置 › 隐私与安全性 › 开发者模式 › 与 LiveContainer 配对。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "等待核准：設定 › 隱私權與安全性 › 開發者模式 › 與 LiveContainer 配對。"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.selfPairWiFi" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join Wi-Fi first: iOS only pairs over Wi-Fi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先连接 Wi‑Fi：iOS 只在 Wi‑Fi 下配对。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請先連接 Wi‑Fi：iOS 只在 Wi‑Fi 下配對。"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.selfPairLocalNetwork" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Local Network access is off for LiveContainer. Allow it in Settings, then try again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LiveContainer 的本地网络访问已关闭。请在设置中允许后再试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LiveContainer 的本機網路存取已關閉。請在設定中允許後再試。"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.selfPairLocked" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep the iPhone unlocked while pairing."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配对过程中请保持 iPhone 解锁。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配對過程中請保持 iPhone 解鎖。"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.selfPairTimeout" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairing timed out. Tap Pair This iPhone again, then go straight to Settings › Privacy & Security › Developer Mode."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配对超时。请再次点按“本机配对”，然后立即前往 设置 › 隐私与安全性 › 开发者模式。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配對逾時。請再次點按「本機配對」，然後立即前往 設定 › 隱私權與安全性 › 開發者模式。"
+          }
+        }
+      }
+    },
+    "lc.jit.builtin.selfPairFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pairing didn't finish. Try again; if it keeps failing, restart the iPhone."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配对未完成。请重试；若一直失败，请重启 iPhone。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配對未完成。請重試；若一直失敗，請重新啟動 iPhone。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

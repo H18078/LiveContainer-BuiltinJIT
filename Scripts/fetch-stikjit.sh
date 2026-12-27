@@ -22,10 +22,13 @@ set -euo pipefail
 VERSION=2.0.1
 # The suffix names the patch set; change it whenever stikjit-address.patch changes
 # (the GitHub Actions cache key includes the patch file's hash as well).
-PATCHED="$VERSION-p3"
+# p4 also copies the idevice C module StikJIT builds with (idevice/ in its
+# repository): LiveContainerSwiftUI links it for the on-device pairing
+# (pairable_host_*), see LiveContainerSwiftUI/Utilities/LCSelfPair.swift.
+PATCHED="$VERSION-p4"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$REPO/Frameworks"
-if [ "$(cat "$DEST/StikJIT.version" 2>/dev/null)" = "$PATCHED" ] && [ -d "$DEST/StikJIT.xcframework" ]; then
+if [ "$(cat "$DEST/StikJIT.version" 2>/dev/null)" = "$PATCHED" ] && [ -d "$DEST/StikJIT.xcframework" ] && [ -f "$DEST/idevice/libidevice_ffi.a" ]; then
     echo "StikJIT $PATCHED already in Frameworks/"
     exit 0
 fi
@@ -66,5 +69,13 @@ mkdir -p "$DEST/StikJIT.xcframework/ios-arm64"
 rm -rf "$DEST/StikJIT.xcframework"
 mkdir -p "$DEST/StikJIT.xcframework/ios-arm64"
 ditto "$FRAMEWORK" "$DEST/StikJIT.xcframework/ios-arm64/StikJIT.framework"
+# The idevice C module and static library the framework was built with (committed
+# in StikJIT's idevice/ folder): LiveContainerSwiftUI's on-device pairing links
+# pairable_host_prepare / pairable_host_accept_fd / rp_pairing_file_to_bytes
+# from here.
+mkdir -p "$DEST/idevice"
+ditto "$WORK/StikJIT/idevice/idevice.h" "$DEST/idevice/idevice.h"
+ditto "$WORK/StikJIT/idevice/module.modulemap" "$DEST/idevice/module.modulemap"
+ditto "$WORK/StikJIT/idevice/libidevice_ffi.a" "$DEST/idevice/libidevice_ffi.a"
 echo "$PATCHED" > "$DEST/StikJIT.version"
 echo "StikJIT $PATCHED in Frameworks/"

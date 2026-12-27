@@ -32,13 +32,20 @@ No StikDebug app is needed for this path.
 - A VPN whose local loopback carries traffic back to this iPhone, turned on:
   StikJIT reaches this iPhone's own Remote Pairing service through it
   (10.7.0.1 by default; LocalDevVPN, where it is still installed, also
-  does). The address and the port are under Settings > JIT > Built-in
-  StikJIT > Loopback VPN; with the port left on Auto it is found over
-  Bonjour (`_remotepairing._tcp`), falling back to 49152. Allow Local
-  Network access for LiveContainer.
+  does). The address is 10.7.0.1 and the port is found over Bonjour
+  (`_remotepairing._tcp`), falling back to 49152. Allow Local Network
+  access for LiveContainer.
   On mobile data without Wi-Fi, iOS keeps that port closed: turn on Airplane
   Mode with the loopback up, then come back (StikJIT's own instructions).
 - A pairing file: StikDebug's, or one made with `idevice_pair` on a computer.
+  On iOS 27 LiveContainer can also pair this iPhone with itself: **Pair This
+  iPhone…** on the Built-in StikJIT page advertises it as a pairable host
+  (`_remotepairing-pairable-host._tcp`, no PIN); approve *LiveContainer* in
+  Settings > Privacy & Security > Developer Mode and the RPPairing record
+  becomes the pairing file (`LiveContainerSwiftUI/Utilities/LCSelfPair.swift`,
+  the same approach as Mobile Dive and SideInstaller's siboot). It needs
+  Wi-Fi, an unlocked iPhone and Local Network access, and the app has about
+  four minutes (less if iOS declines the continued task) to be approved.
 - iOS 26 and later: LiveContainer still needs its JIT-less certificate
   (Settings > Import Certificate), as for every way of running guest apps.
 
@@ -48,12 +55,13 @@ No StikDebug app is needed for this path.
    builds it from source with `Scripts/stikjit-address.patch`; needs Xcode and
    `xcodegen`) and install it with its extensions.
 2. Settings > JIT > **JIT Enabler**: *Built-in StikJIT (beta)*.
-3. **Import Pairing File…** and pick the pairing file. It is kept in
-   LiveContainer's container at `Library/StikJIT/pairingFile.plist`.
+3. **Import Pairing File…** and pick the pairing file, or (iOS 27) tap
+   **Pair This iPhone…** and approve *LiveContainer* in Settings > Privacy &
+   Security > Developer Mode. The file is kept in LiveContainer's container at
+   `Library/StikJIT/pairingFile.plist`.
 4. Turn on the VPN's local loopback; **Check Connection** should say
-   *Connected* (it names the tunnel interface, e.g. *Connected (utun6)*). If
-   it doesn't, check the **Loopback Address** (10.7.0.1 by default) and
-   **Port** (Auto: found over Bonjour, else 49152) in that section.
+   *Connected*. If it doesn't, the address it dials is 10.7.0.1 and the port is
+   found over Bonjour (`_remotepairing._tcp`), falling back to 49152.
 5. **Prepare JIT** once (when the iPhone doesn't already have the developer
    disk image: the page shows *Mounted* and the button turns into *Recheck*):
    the helper reaches the device through the loopback and downloads and

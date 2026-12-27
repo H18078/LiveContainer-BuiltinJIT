@@ -116,6 +116,12 @@ enum LCBuiltInJIT {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let data = try Data(contentsOf: url)
+        try savePairing(data)
+    }
+
+    /// Writes a pairing record to LCJITPairingPath(): imported from a file, or
+    /// made by the on-device pairing (LCSelfPair).
+    static func savePairing(_ data: Data) throws {
         guard !data.isEmpty else {
             throw NSError(domain: "LCBuiltInJIT", code: 1, userInfo: [NSLocalizedDescriptionKey: "That file is empty."])
         }

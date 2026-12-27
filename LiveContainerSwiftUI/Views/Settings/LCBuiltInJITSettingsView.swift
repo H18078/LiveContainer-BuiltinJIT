@@ -17,6 +17,11 @@ struct LCBuiltInJITSettingsView: View {
     @State private var pairingImported = false
     @State private var importing = false
     @State private var confirmRemove = false
+    /// On-device pairing (iOS 27): the host advertised until the owner
+    /// approves LiveContainer in Settings › Developer Mode.
+    @State private var selfPairing = false
+    @State private var selfPairNote = ""
+    @State private var selfPair: LCSelfPair?
 
     @State private var tunnel: LCBuiltInJIT.Tunnel? = nil
     @State private var checkingTunnel = false
@@ -46,7 +51,7 @@ struct LCBuiltInJITSettingsView: View {
     var body: some View {
         NavigationStack {
             LCPage(spacing: LCTheme.s6) {
-                LCSection(title: "lc.jit.builtin.pairing".loc, footer: "lc.jit.builtin.pairingFooter".loc) {
+                LCSection(title: "lc.jit.builtin.pairing".loc, footer: pairingFooterText) {
                     LCRowGroup {
                         statusRow(ok: pairingImported, title: "lc.jit.builtin.pairing".loc,
                                   value: pairingImported ? "lc.jit.builtin.imported".loc : "lc.jit.builtin.notImported".loc)
@@ -60,6 +65,21 @@ struct LCBuiltInJITSettingsView: View {
                             )
                         }
                         .buttonStyle(.plain)
+                        if #available(iOS 27.0, *) {
+                            LCDivider(leadingInset: LCTheme.cardPadding)
+                            Button {
+                                pairThisPhone()
+                            } label: {
+                                LCRow(
+                                    title: selfPairing ? "lc.jit.builtin.selfPairCancel".loc : "lc.jit.builtin.selfPair".loc,
+                                    subtitle: selfPairing ? nil : "lc.jit.builtin.selfPairSubtitle".loc,
+                                    systemImage: "iphone.gen3.radiowaves.left.and.right"
+                                ) {
+                                    if selfPairing { ProgressView() }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                        }
                         if pairingImported {
                             LCDivider(leadingInset: LCTheme.cardPadding)
                             Button(role: .destructive) {
@@ -226,6 +246,11 @@ struct LCBuiltInJITSettingsView: View {
         }
     }
 
+    /// While the on-device pairing runs, its note stands in for the footer.
+    private var pairingFooterText: String {
+        selfPairing ? selfPairNote : "lc.jit.builtin.pairingFooter".loc
+    }
+
     private var tunnelStatus: (ok: Bool, unknown: Bool, text: String) {
         if checkingTunnel && tunnel == nil { return (false, true, "lc.jit.builtin.checking".loc) }
         if let tunnel = tunnel {
@@ -370,6 +395,54 @@ struct LCBuiltInJITSettingsView: View {
                     showError(result.summary)
                 }
             }
+        }
+    }
+
+    /// The on-device pairing (iOS 27): advertise LiveContainer as a pairable
+    /// host until the owner approves it in Settings › Developer Mode, then save
+    /// the resulting RPPairing record as the pairing file. Tapping again cancels.
+    private func pairThisPhone() {
+        if selfPairing {
+            selfPair?.cancel()
+            return
+        }
+        selfPairing = true
+        selfPairNote = "lc.jit.builtin.selfPairStarting".loc
+        let pair = LCSelfPair()
+        selfPair = pair
+        pair.onPublished = { [weak self] in
+            self?.selfPairNote = "lc.jit.builtin.selfPairWaiting".loc
+        }
+        pair.start { [weak self] result in
+            guard let self else { return }
+            self.selfPairing = false
+            self.selfPair = nil
+            self.selfPairNote = ""
+            switch result {
+            case .success(let data):
+                do {
+                    try LCBuiltInJIT.savePairing(data)
+                    self.pairingImported = true
+                    self.prepared = nil
+                    self.preparedText = ""
+                } catch {
+                    self.showError(error.localizedDescription)
+                }
+            case .failure(.cancelled):
+                break
+            case .failure(let failure):
+                self.showError(Self.selfPairMessage(failure))
+            }
+        }
+    }
+
+    private static func selfPairMessage(_ failure: LCSelfPair.Failure) -> String {
+        switch failure {
+        case .wiFi: return "lc.jit.builtin.selfPairWiFi".loc
+        case .localNetwork: return "lc.jit.builtin.selfPairLocalNetwork".loc
+        case .locked: return "lc.jit.builtin.selfPairLocked".loc
+        case .timeout: return "lc.jit.builtin.selfPairTimeout".loc
+        case .unavailable, .declined, .cancelled: return "lc.jit.builtin.selfPairFailed".loc
         }
     }
 
