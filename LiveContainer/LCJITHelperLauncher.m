@@ -28,6 +28,57 @@
 // NSExtension's private completion block; FoundationPrivate.h declares the others.
 @interface NSExtension (LCJITHelperCompletion)
 - (void)setRequestCompletionBlock:(void (^)(NSUUID *requestID, NSArray *items))block;
+- (void)cancelExtensionRequestWithIdentifier:(NSUUID *)requestID error:(NSError *)error;
+@end
+
+/// One outstanding extension request. Keeping the request ID lets a timeout
+/// cancel the helper instead of leaving it blocking the helper's serial queue.
+@interface LCJITCall : NSObject
+@property (nonatomic, strong) NSExtension * _Nullable extension;
+@property (nonatomic, strong) NSUUID * _Nullable requestID;
+@property (atomic) BOOL finished;
+@property (atomic) BOOL cancelled;
+- (void)finish;
+- (void)cancelWithReason:(NSString *)reason;
+- (void)cancelStartedRequestWithReason:(NSString *)reason;
+@end
+
+@implementation LCJITCall
+- (void)finish {
+    @synchronized (self) {
+        self.finished = YES;
+    }
+}
+- (void)cancelStartedRequestWithReason:(NSString *)reason {
+    NSExtension *extension;
+    NSUUID *requestID;
+    @synchronized (self) {
+        if (self.finished) return;
+        extension = self.extension;
+        requestID = self.requestID;
+    }
+    if (!extension || !requestID) return;
+    NSError *error = [NSError errorWithDomain:@"LCJITHelper" code:2 userInfo:@{NSLocalizedDescriptionKey: reason ? reason : @"cancelled"}];
+    SEL selector = NSSelectorFromString(@"cancelExtensionRequestWithIdentifier:error:");
+    if ([extension respondsToSelector:selector]) {
+        [extension cancelExtensionRequestWithIdentifier:requestID error:error];
+    } else {
+        int pid = [extension pidForRequestIdentifier:requestID];
+        if (pid > 0) [extension _kill:pid];
+    }
+}
+- (void)cancelWithReason:(NSString *)reason {
+    BOOL shouldCancel = NO;
+    @synchronized (self) {
+        if (!self.finished && !self.cancelled) {
+            self.cancelled = YES;
+            shouldCancel = YES;
+        }
+    }
+    if (shouldCancel) {
+        [self cancelStartedRequestWithReason:reason];
+    }
+}
 @end
 
 // Each NSExtension is kept until its request ends: released mid-request, it
@@ -104,13 +155,15 @@ static void LCJITCancelMultitask(void) {
     [shared synchronize];
 }
 
-/// Begins one request; `done` is called once, from any thread.
-static void LCJITBegin(NSDictionary *request, void (^done)(NSDictionary *_Nullable reply, NSString *_Nullable failure)) {
+/// Begins one request; `done` is called once, from any thread. The returned
+/// handle can cancel the extension request when the caller times out.
+static LCJITCall *LCJITBegin(NSDictionary *request, void (^done)(NSDictionary *_Nullable reply, NSString *_Nullable failure)) {
     LCJITEnsure();
+    LCJITCall *call = [LCJITCall new];
     NSString *identifier = LCJITHelperBundle().bundleIdentifier;
     if (!identifier) {
         done(nil, @"LiveContainer's JIT helper (LCJITHelper.appex) is missing from the app. Install LiveContainer with its extensions kept.");
-        return;
+        return call;
     }
     Class extensionClass = NSClassFromString(@"NSExtension");
     if (!extensionClass) {
@@ -119,15 +172,16 @@ static void LCJITBegin(NSDictionary *request, void (^done)(NSDictionary *_Nullab
     }
     if (!extensionClass) {
         done(nil, @"This iOS has no way to start LiveContainer's JIT helper.");
-        return;
+        return call;
     }
     NSError *error = nil;
     NSExtension *extension = [extensionClass extensionWithIdentifier:identifier error:&error];
     if (!extension) {
         done(nil, [NSString stringWithFormat:@"iOS wouldn't find LiveContainer's JIT helper (%@).",
                    error.localizedDescription ?: @"no reason given"]);
-        return;
+        return call;
     }
+    call.extension = extension;
     @synchronized (liveLock) {
         [liveExtensions addObject:extension];
     }
@@ -141,9 +195,11 @@ static void LCJITBegin(NSDictionary *request, void (^done)(NSDictionary *_Nullab
             if (answered) return;
             answered = YES;
         }
+        [call finish];
         @synchronized (liveLock) {
             if (weakExtension) [liveExtensions removeObject:weakExtension];
         }
+        call.extension = nil;
         done(reply, failure);
     };
     [extension setRequestCompletionBlock:^(NSUUID *requestID, NSArray *items) {
@@ -162,8 +218,14 @@ static void LCJITBegin(NSDictionary *request, void (^done)(NSDictionary *_Nullab
     NSExtensionItem *item = [NSExtensionItem new];
     item.userInfo = request;
     [extension beginExtensionRequestWithInputItems:@[item] completion:^(NSUUID *requestID) {
-        if (!requestID) finish(nil, @"iOS wouldn't start the JIT helper.");
+        call.requestID = requestID;
+        if (!requestID) {
+            finish(nil, @"iOS wouldn't start the JIT helper.");
+        } else if (call.cancelled && !call.finished) {
+            [call cancelStartedRequestWithReason:@"The JIT helper request was cancelled before it started."];
+        }
     }];
+    return call;
 }
 
 static NSError *LCJITError(NSString *message) {
@@ -176,7 +238,7 @@ NSDictionary *LCJITHelperRun(NSDictionary *request, NSTimeInterval timeout, NSEr
     __block NSDictionary *reply = nil;
     __block NSString *failure = nil;
     dispatch_semaphore_t sem = dispatch_semaphore_create(0);
-    LCJITBegin(request, ^(NSDictionary *r, NSString *f) {
+    LCJITCall *call = LCJITBegin(request, ^(NSDictionary *r, NSString *f) {
         @synchronized (token) {
             if (answered) return;
             answered = YES;
@@ -186,6 +248,7 @@ NSDictionary *LCJITHelperRun(NSDictionary *request, NSTimeInterval timeout, NSEr
         dispatch_semaphore_signal(sem);
     });
     if (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(timeout * NSEC_PER_SEC))) != 0) {
+        [call cancelWithReason:@"The JIT helper did not answer in time."];
         if (error) *error = LCJITError(@"The JIT helper did not answer in time.");
         return nil;
     }
@@ -251,7 +314,7 @@ BOOL LCJITHelperAttach(pid_t pid, NSString *_Nullable script, NSTimeInterval tim
     __block BOOL answered = NO;
     __block BOOL helperOK = NO;
     __block NSString *helperSummary = nil;
-    LCJITBegin(request, ^(NSDictionary *reply, NSString *failure) {
+    LCJITCall *call = LCJITBegin(request, ^(NSDictionary *reply, NSString *failure) {
         NSString *summary = [reply[@"summary"] isKindOfClass:NSString.class] ? reply[@"summary"] : (failure ?: @"no reply");
         BOOL ok = [reply[@"ok"] boolValue];
         @synchronized (token) {
@@ -280,6 +343,7 @@ BOOL LCJITHelperAttach(pid_t pid, NSString *_Nullable script, NSTimeInterval tim
         [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
     }
     if (LCJITProcessIsDebugged(pid)) return YES;
+    [call cancelWithReason:@"Timed out waiting for the debugger."];
     NSString *detail = nil;
     @synchronized (token) {
         detail = helperSummary;

@@ -50,6 +50,8 @@ final class LCStorageManagementModel: ObservableObject {
 
         do {
             breakdown = try await Self.calculateBreakdown(apps: apps, hiddenApps: hiddenApps)
+        } catch is CancellationError {
+            return
         } catch {
             errorInfo = error.localizedDescription
         }
@@ -162,16 +164,16 @@ final class LCStorageManagementModel: ObservableObject {
 
         var containersSize: Int64 = 0
         for container in input.uiContainers {
-            if container.bookmarkResolved {
-                let _ = container.containerURL.startAccessingSecurityScopedResource()
+            let containerURL = container.containerURL
+            let accessing = container.bookmarkResolved && containerURL.startAccessingSecurityScopedResource()
+            defer {
+                if accessing {
+                    containerURL.stopAccessingSecurityScopedResource()
+                }
             }
-            
-            let size = try await calculateSize(at: container.containerURL)
-            
-            if container.bookmarkResolved {
-                container.containerURL.stopAccessingSecurityScopedResource()
-            }
-            
+
+            let size = try await calculateSize(at: containerURL)
+
             if container.storageBookMark == nil {
                 containersSize += size
             }

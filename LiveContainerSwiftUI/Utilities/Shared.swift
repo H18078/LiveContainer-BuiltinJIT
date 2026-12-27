@@ -109,29 +109,34 @@ class DataManager {
 
 class AlertHelper<T> : ObservableObject {
     @Published var show = false
-    private var result : T?
-    private var c : UnsafeContinuation<Void, Never>? = nil
-    
+    private let lock = NSLock()
+    private var continuation : CheckedContinuation<T?, Never>? = nil
+
     func open() async -> T? {
-        await withUnsafeContinuation { c in
-            self.c = c
-            Task { await MainActor.run {
+        await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
+            lock.lock()
+            guard self.continuation == nil else {
+                lock.unlock()
+                continuation.resume(returning: nil)
+                return
+            }
+            self.continuation = continuation
+            lock.unlock()
+            Task { @MainActor in
                 self.show = true
-            }}
+            }
         }
-        return self.result
     }
-    
+
     func close(result: T?) {
-        if let c {
-            self.result = result
-            c.resume()
-            self.c = nil
-        }
-        DispatchQueue.main.async {
+        lock.lock()
+        let continuation = self.continuation
+        self.continuation = nil
+        lock.unlock()
+        Task { @MainActor in
             self.show = false
         }
-
+        continuation?.resume(returning: result)
     }
 }
 
@@ -139,14 +144,18 @@ typealias YesNoHelper = AlertHelper<Bool>
 
 class InputHelper : AlertHelper<String> {
     @Published var initVal = ""
-    
+
     func open(initVal: String) async -> String? {
-        self.initVal = initVal
+        await MainActor.run {
+            self.initVal = initVal
+        }
         return await super.open()
     }
-    
+
     override func open() async -> String? {
-        self.initVal = ""
+        await MainActor.run {
+            self.initVal = ""
+        }
         return await super.open()
     }
 }

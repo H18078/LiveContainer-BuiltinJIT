@@ -143,11 +143,20 @@ public struct LiquidSwitch: View {
             // A drag owns the thumb until it lets go; the release lands it.
             if !dragging { flow(to: on) }
         }
-        .accessibilityElement(children: .ignore)
+        .accessibilityRepresentation {
+            Toggle(isOn: Binding(
+                get: { isOn },
+                set: { value in
+                    if isEnabled { flip(to: value) }
+                }
+            )) {
+                if let title {
+                    Text(title)
+                }
+            }
+            .labelsHidden()
+        }
         .accessibilityLabel(title ?? "")
-        .accessibilityValue(isOn ? "On" : "Off")
-        .accessibilityAddTraits(.isToggle)
-        .accessibilityAction { if isEnabled { flip(to: !isOn) } }
     }
 
     private var track: some View {

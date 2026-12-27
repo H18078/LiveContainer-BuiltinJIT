@@ -53,10 +53,13 @@ struct LCSettingsView: View {
     @State private var certificateDataFound = false
     
     @StateObject private var certificateImportAlert = YesNoHelper()
+    @StateObject private var certificateLinkImportAlert = YesNoHelper()
     @StateObject private var certificateImportFromBuiltInSideStoreAlert = YesNoHelper()
     @StateObject private var certificateRemoveAlert = YesNoHelper()
     @StateObject private var certificateImportFileAlert = AlertHelper<URL>()
     @StateObject private var certificateImportPasswordAlert = InputHelper()
+    @State private var pendingCertificateLinkData: Data?
+    @State private var pendingCertificateLinkPassword = ""
     
     @AppStorage("LCFrameShortcutIcons") var frameShortIcon = false
     @AppStorage("LCSwitchAppWithoutAsking") var silentSwitchApp = false
@@ -398,13 +401,6 @@ struct LCSettingsView: View {
                                 .padding(.vertical, 6)
                             LCDivider(leadingInset: LCTheme.cardPadding)
                             Button {
-                                export()
-                            } label: {
-                                LCRow(title: "Export Cert", systemImage: "square.and.arrow.up")
-                            }
-                            .buttonStyle(.plain)
-                            LCDivider(leadingInset: LCTheme.cardPadding)
-                            Button {
                                 exportDyld()
                             } label: {
                                 LCRow(title: "Export Dyld", systemImage: "square.and.arrow.up")
@@ -448,6 +444,30 @@ struct LCSettingsView: View {
         .alert("lc.common.error".loc, isPresented: $errorShow){
         } message: {
             Text(errorInfo)
+        }
+        .alert("lc.settings.importCertificate".loc, isPresented: $certificateImportAlert.show) {
+            Button {
+                certificateImportAlert.close(result: true)
+            } label: {
+                Text("lc.common.continue".loc)
+            }
+            Button("lc.common.cancel".loc, role: .cancel) {
+                certificateImportAlert.close(result: false)
+            }
+        } message: {
+            Text("lc.settings.importCertificateDesc".loc)
+        }
+        .alert("lc.settings.importCertificate".loc, isPresented: $certificateLinkImportAlert.show) {
+            Button {
+                certificateLinkImportAlert.close(result: true)
+            } label: {
+                Text("lc.common.continue".loc)
+            }
+            Button("lc.common.cancel".loc, role: .cancel) {
+                certificateLinkImportAlert.close(result: false)
+            }
+        } message: {
+            Text("lc.settings.importCertificateDesc".loc)
         }
         .alert("lc.settings.removeCertificate".loc, isPresented: $certificateRemoveAlert.show) {
             Button(role: .destructive) {
@@ -530,50 +550,6 @@ struct LCSettingsView: View {
         }
     }
 
-    func export() {
-        let fileManager = FileManager.default
-        let documentsURL = fileManager.urls(for: .documentDirectory, in: .userDomainMask).first!
-        
-        // 1. Copy embedded.mobileprovision from the main bundle to Documents
-        if let embeddedURL = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision") {
-            let destinationURL = documentsURL.appendingPathComponent("embedded.mobileprovision")
-            do {
-                try fileManager.copyItem(at: embeddedURL, to: destinationURL)
-                print("Successfully copied embedded.mobileprovision to Documents.")
-            } catch {
-                print("Error copying embedded.mobileprovision: \(error)")
-            }
-        } else {
-            print("embedded.mobileprovision not found in the main bundle.")
-        }
-        
-        // 2. Read "certData" from UserDefaults and save to cert.p12 in Documents
-        if let certData = LCUtils.certificateData() {
-            let certFileURL = documentsURL.appendingPathComponent("cert.p12")
-            do {
-                try certData.write(to: certFileURL)
-                print("Successfully wrote certData to cert.p12 in Documents.")
-            } catch {
-                print("Error writing certData to cert.p12: \(error)")
-            }
-        } else {
-            print("certData not found in UserDefaults.")
-        }
-        
-        // 3. Read "certPassword" from UserDefaults and save to pass.txt in Documents
-        if let certPassword = LCSharedUtils.certificatePassword() {
-            let passwordFileURL = documentsURL.appendingPathComponent("pass.txt")
-            do {
-                try certPassword.write(to: passwordFileURL, atomically: true, encoding: .utf8)
-                print("Successfully wrote certPassword to pass.txt in Documents.")
-            } catch {
-                print("Error writing certPassword to pass.txt: \(error)")
-            }
-        } else {
-            print("certPassword not found in UserDefaults.")
-        }
-    }
-    
     func exportMainBundle() {
         let url = Bundle.main.bundleURL
         let fileManager = FileManager.default
@@ -623,8 +599,11 @@ struct LCSettingsView: View {
             return
         }
 
-        LCUtils.appGroupUserDefault.set(certificateData, forKey: "LCCertificateData")
-        LCUtils.appGroupUserDefault.set(certificatePassword, forKey: "LCCertificatePassword")
+        guard LCSharedUtils.storeCertificate(withData: certificateData, password: certificatePassword) else {
+            errorInfo = "lc.settings.saveCertificateError".loc
+            errorShow = true
+            return
+        }
         LCUtils.appGroupUserDefault.set(NSDate.now, forKey: "LCCertificateUpdateDate")
         certificateDataFound = true
 
@@ -702,8 +681,11 @@ struct LCSettingsView: View {
         await UIApplication.shared.open(url)
     }
     func onSideStoreCertificateCallback(certificateData: Data, password: String) {
-        LCUtils.appGroupUserDefault.set(certificateData, forKey: "LCCertificateData")
-        LCUtils.appGroupUserDefault.set(password, forKey: "LCCertificatePassword")
+        guard LCSharedUtils.storeCertificate(withData: certificateData, password: password) else {
+            errorInfo = "lc.settings.saveCertificateError".loc
+            errorShow = true
+            return
+        }
         LCUtils.appGroupUserDefault.set(NSDate.now, forKey: "LCCertificateUpdateDate")
         certificateDataFound = true
     }
@@ -713,8 +695,7 @@ struct LCSettingsView: View {
             return
         }
 
-        LCUtils.appGroupUserDefault.set(nil, forKey: "LCCertificateData")
-        LCUtils.appGroupUserDefault.set(nil, forKey: "LCCertificatePassword")
+        LCSharedUtils.removeCertificate()
         LCUtils.appGroupUserDefault.set(nil, forKey: "LCCertificateUpdateDate")
         certificateDataFound = false
 
@@ -749,17 +730,40 @@ struct LCSettingsView: View {
     }
     
     func handleURL(url: URL) {
-        if url.host == "certificate" {
-            if let components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
-                let queryItems = components.queryItems?.reduce(into: [String: String]()) { $0[$1.name.lowercased()] = $1.value } ?? [:]
-                guard let encodedCert = queryItems["cert"]?.removingPercentEncoding,
-                      let password = queryItems["password"],
-                      let certData = Data(base64Encoded: encodedCert)
-                else { return }
-                
-                onSideStoreCertificateCallback(certificateData: certData, password: password)
-                
+        guard url.host == "certificate" else { return }
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return }
+        let queryItems = components.queryItems?.reduce(into: [String: String]()) { $0[$1.name.lowercased()] = $1.value } ?? [:]
+        guard let encodedCert = queryItems["cert"]?.removingPercentEncoding,
+              let password = queryItems["password"],
+              let certData = Data(base64Encoded: encodedCert)
+        else { return }
+
+        Task { @MainActor in
+            let teamId = await Task.detached(priority: .userInitiated) {
+                LCUtils.getCertTeamId(withKeyData: certData, password: password)
+            }.value
+            guard let teamId, teamId == LCSharedUtils.teamIdentifier() else {
+                errorInfo = "lc.settings.invalidCertError".loc
+                errorShow = true
+                return
             }
+
+            guard pendingCertificateLinkData == nil else { return }
+            pendingCertificateLinkData = certData
+            pendingCertificateLinkPassword = password
+            let confirmed = await certificateLinkImportAlert.open()
+            guard confirmed == true else {
+                pendingCertificateLinkData = nil
+                pendingCertificateLinkPassword = ""
+                return
+            }
+
+            let data = pendingCertificateLinkData
+            let pass = pendingCertificateLinkPassword
+            pendingCertificateLinkData = nil
+            pendingCertificateLinkPassword = ""
+            guard let data else { return }
+            onSideStoreCertificateCallback(certificateData: data, password: pass)
         }
     }
 }

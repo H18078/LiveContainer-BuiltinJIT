@@ -24,17 +24,15 @@
 #pragma mark Certificate & password
 
 + (NSData *)certificateData {
-    NSUserDefaults* nud = [[NSUserDefaults alloc] initWithSuiteName:[LCSharedUtils appGroupID]];
-    if(!nud) {
-        nud = NSUserDefaults.standardUserDefaults;
-    }
-    return [nud objectForKey:@"LCCertificateData"];
+    return [LCSharedUtils certificateData];
 }
 
 
 + (void)setCertificatePassword:(NSString *)certPassword {
-    [NSUserDefaults.standardUserDefaults setObject:certPassword forKey:@"LCCertificatePassword"];
-    [[[NSUserDefaults alloc] initWithSuiteName:[LCSharedUtils appGroupID]] setObject:certPassword forKey:@"LCCertificatePassword"];
+    NSData *data = [LCSharedUtils certificateData];
+    if (data.length) {
+        [LCSharedUtils storeCertificateWithData:data password:certPassword ? certPassword : @""];
+    }
 }
 
 
@@ -214,35 +212,35 @@
     // Verify that the certificate is usable
     // Create a test app bundle
     NSString *path = NSTemporaryDirectory();
-    [NSFileManager.defaultManager createDirectoryAtPath:path withIntermediateDirectories:YES attributes:nil error:nil];
+    NSFileManager *fileManager = NSFileManager.defaultManager;
+    [fileManager createDirectoryAtPath:path withIntermediateDirectories:YES attributes:nil error:nil];
     NSString *tmpLibPath = [path stringByAppendingPathComponent:@"TestJITLess.dylib"];
-    [NSFileManager.defaultManager copyItemAtPath:[NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"Frameworks/TestJITLess.dylib"] toPath:tmpLibPath error:nil];
+    [fileManager removeItemAtPath:tmpLibPath error:nil];
 
-    dispatch_semaphore_t sema = dispatch_semaphore_create(0);
-    __block bool signSuccess = false;
-    __block NSError* signError = nil;
-    
-    // Sign the test app bundle
+    NSError *copyError = nil;
+    NSString *sourcePath = [NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"Frameworks/TestJITLess.dylib"];
+    if (![fileManager copyItemAtPath:sourcePath toPath:tmpLibPath error:&copyError]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            completionHandler(NO, copyError);
+        });
+        return;
+    }
 
+    // Sign the test app bundle without blocking the caller (often the main thread).
     [LCUtils signFilesWithURLs:@[[NSURL fileURLWithPath:tmpLibPath]]
                   completionHandler:^(BOOL success, NSError *_Nullable error) {
-        signSuccess = success;
-        signError = error;
-        dispatch_semaphore_signal(sema);
-    }];
-
-    dispatch_semaphore_wait(sema, DISPATCH_TIME_FOREVER);
-    
-    dispatch_async(dispatch_get_main_queue(), ^{
-        if(!signSuccess) {
-            completionHandler(NO, signError);
-        } else if (checkCodeSignature([tmpLibPath UTF8String])) {
-            completionHandler(YES, signError);
-        } else {
-            completionHandler(NO, [NSError errorWithDomain:NSBundle.mainBundle.bundleIdentifier code:2 userInfo:@{NSLocalizedDescriptionKey: @"lc.signer.latestCertificateInvalidErr"}]);
+        BOOL valid = success && checkCodeSignature([tmpLibPath UTF8String]);
+        NSError *resultError = error;
+        if (success && !valid) {
+            resultError = [NSError errorWithDomain:NSBundle.mainBundle.bundleIdentifier
+                                              code:2
+                                          userInfo:@{NSLocalizedDescriptionKey: @"lc.signer.latestCertificateInvalidErr"}];
         }
-        [NSFileManager.defaultManager removeItemAtPath:tmpLibPath error:nil];
-    });
+        [fileManager removeItemAtPath:tmpLibPath error:nil];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            completionHandler(valid, resultError);
+        });
+    }];
 }
 
 + (NSURL *)archiveIPAWithBundleName:(NSString*)newBundleName includingExtraInfoDict:(NSDictionary *)extraInfoDict error:(NSError **)error {

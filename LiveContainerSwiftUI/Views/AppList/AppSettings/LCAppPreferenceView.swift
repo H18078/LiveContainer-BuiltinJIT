@@ -35,8 +35,8 @@ struct PSTextField: View {
                 .foregroundStyle(LCTheme.label)
             Spacer(minLength: LCTheme.s2)
             TextField("", text: $val)
-                .onSubmit {
-                    delegate.set(key: key, val: val)
+                .onChange(of: val) { _, newValue in
+                    delegate.set(key: key, val: newValue)
                 }
                 .multilineTextAlignment(.trailing)
                 .font(.subheadline)
@@ -296,7 +296,7 @@ struct AppPreferencePageView : View {
                 }
                 currView = PSTextField(title: title, key: key, defaultValue: item["DefaultValue"] as? String, delegate: delegate)
             } else if type == "PSMultiValueSpecifier" || type == "PSRadioGroupSpecifier" {
-                guard let title = item["Title"] as? String, let key = item["Key"] as? String, let defaultValue = item["DefaultValue"] as? AnyHashable, let values = item["Values"] as? [AnyHashable], let titles = item["Titles"] as? [String] else {
+                guard let title = item["Title"] as? String, let key = item["Key"] as? String, let defaultValue = item["DefaultValue"] as? AnyHashable, let values = item["Values"] as? [AnyHashable], let titles = item["Titles"] as? [String], values.count == titles.count else {
                     continue
                 }
                 currView = PSMultiValue(title: title, key: key, defaultValue: defaultValue, values: values, titles: titles, delegate: delegate)
@@ -359,20 +359,13 @@ class AppPreferenceModel: LCAppPreferencesDelegate {
     let settingsBundle : Bundle
     let userDefaults : UserDefaults
     let table : String?
-    private static var _enBundle : Bundle?
-    private static var _enBundleFound = false
-    private var enBundle : Bundle? {
-        if AppPreferenceModel._enBundleFound {
-            return AppPreferenceModel._enBundle;
-        }
+    private lazy var enBundle : Bundle? = {
         let language = "en"
-        if let path = settingsBundle.path(forResource:language, ofType: "lproj") {
-            let bundle = Bundle(path: path)
-            AppPreferenceModel._enBundle = bundle
+        guard let path = settingsBundle.path(forResource: language, ofType: "lproj") else {
+            return nil
         }
-        AppPreferenceModel._enBundleFound = true
-        return AppPreferenceModel._enBundle
-    }
+        return Bundle(path: path)
+    }()
     
     init(settingsBundle: Bundle, userDefaults: UserDefaults, table: String?) {
         self.settingsBundle = settingsBundle

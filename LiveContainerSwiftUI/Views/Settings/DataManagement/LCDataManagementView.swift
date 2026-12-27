@@ -250,29 +250,51 @@ struct LCDataManagementView : View {
             }
         }
         
-        var foldersToDelete : [String]  = []
-        for appDataFolderName in sharedModel.appDataFolderNames {
-            if folderNameToAppDict[appDataFolderName] == nil {
-                foldersToDelete.append(appDataFolderName)
+        let fm = FileManager()
+        let dataFolderNames: [String]
+        do {
+            let urls = try fm.contentsOfDirectory(at: LCPath.dataPath, includingPropertiesForKeys: [.isDirectoryKey])
+            dataFolderNames = try urls.compactMap { url in
+                let values = try url.resourceValues(forKeys: [.isDirectoryKey])
+                return values.isDirectory == true ? url.lastPathComponent : nil
             }
+        } catch {
+            errorInfo = error.localizedDescription
+            errorShow = true
+            return
         }
+        sharedModel.appDataFolderNames = dataFolderNames
+        let foldersToDelete = dataFolderNames.filter { folderNameToAppDict[$0] == nil }
         folderRemoveCount = foldersToDelete.count
         
         guard let result = await appFolderRemovalAlert.open(), result else {
             return
         }
-        do {
-            let fm = FileManager()
-            for folder in foldersToDelete {
-                try fm.removeItem(at: LCPath.dataPath.appendingPathComponent(folder))
-                LCUtils.removeAppKeychain(dataUUID: folder)
-                sharedModel.appDataFolderNames.removeAll(where: { s in
-                    return s == folder
-                })
+
+        var stillBound = Set<String>()
+        for app in sharedModel.apps + sharedModel.hiddenApps {
+            for container in app.appInfo.containers {
+                stillBound.insert(container.folderName)
             }
-        } catch {
-            errorInfo = error.localizedDescription
-            errorShow = true
+        }
+        var didReportError = false
+        for folder in foldersToDelete where !stillBound.contains(folder) {
+            let folderURL = LCPath.dataPath.appendingPathComponent(folder)
+            if !fm.fileExists(atPath: folderURL.path) {
+                sharedModel.appDataFolderNames.removeAll { $0 == folder }
+                continue
+            }
+            do {
+                try fm.removeItem(at: folderURL)
+                LCUtils.removeAppKeychain(dataUUID: folder)
+                sharedModel.appDataFolderNames.removeAll { $0 == folder }
+            } catch {
+                if !didReportError {
+                    errorInfo = error.localizedDescription
+                    errorShow = true
+                    didReportError = true
+                }
+            }
         }
         
     }
@@ -348,8 +370,8 @@ struct LCDataManagementView : View {
                         let cacheItems = try fm.contentsOfDirectory(at: guestCachePath, includingPropertiesForKeys: nil)
                         for item in cacheItems {
                             try fm.removeItem(at: item)
+                            cleanedCount += 1
                         }
-                        cleanedCount += 1
                     }
                 }
             }
@@ -358,8 +380,8 @@ struct LCDataManagementView : View {
                 let cacheItems = try fm.contentsOfDirectory(at: lcCaches, includingPropertiesForKeys: nil)
                 for item in cacheItems {
                     try fm.removeItem(at: item)
+                    cleanedCount += 1
                 }
-                cleanedCount += 1
             }
 
             if cleanedCount == 0 {
@@ -506,8 +528,8 @@ struct LCDataManagementView : View {
                     return app.appInfo.bundleIdentifier() == "com.tigisoftware.Filza"
                 })?.runApp(urlStr: launchURLStr)
             } catch {
-                successInfo = error.localizedDescription
-                successShow = true
+                errorInfo = error.localizedDescription
+                errorShow = true
             }
         }
     }

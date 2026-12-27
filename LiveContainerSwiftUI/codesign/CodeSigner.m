@@ -139,17 +139,22 @@ static NSError *applySignature(NSURL *url, NSDictionary *parameters) {
     return status == errSecSuccess ? nil : (error ?: securityError(status, @"Could not sign the executable"));
 }
 
+static NSError *fixMachO(NSURL *file);
+
 static NSError *signFile(NSURL *url, NSDictionary *parameters) {
     NSFileManager *fm = NSFileManager.defaultManager;
     NSURL *directory = [url.URLByDeletingLastPathComponent URLByAppendingPathComponent:
                         [@".lc-sign-" stringByAppendingString:NSUUID.UUID.UUIDString] isDirectory:YES];
-    NSError *error;
+    NSError *error = nil;
     if (![fm createDirectoryAtURL:directory withIntermediateDirectories:NO attributes:nil error:&error]) return error;
 
     // Replace the original with a newly signed inode so the kernel discards its cached signature.
     NSURL *copy = [directory URLByAppendingPathComponent:url.lastPathComponent isDirectory:NO];
     if ([fm copyItemAtURL:url toURL:copy error:&error]) {
-        error = applySignature(copy, parameters);
+        error = fixMachO(copy);
+        if (!error) {
+            error = applySignature(copy, parameters);
+        }
         if (!error && rename(copy.fileSystemRepresentation, url.fileSystemRepresentation) != 0) {
             error = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil];
         }
@@ -158,30 +163,70 @@ static NSError *signFile(NSURL *url, NSDictionary *parameters) {
     return error;
 }
 
-static void fixMachO(NSURL *file) {
-    LCParseMachO(file.fileSystemRepresentation, NO, ^(const char *path, struct mach_header_64 *header, int fd, void *filePtr, uint64_t sliceSize) {
-        
-        struct load_command *command;
-        if(header->magic == MH_MAGIC) {
-            command = (struct load_command *)((uint8_t*)header + sizeof(struct mach_header));
+static NSError *fixMachO(NSURL *file) {
+    __block NSString *problem = nil;
+    NSString *parseError = LCParseMachO(file.fileSystemRepresentation, NO, ^(const char *path, struct mach_header_64 *header, int fd, void *filePtr, uint64_t sliceSize) {
+        if (problem) return;
+        uint64_t headerSize;
+        if (header->magic == MH_MAGIC_64) {
+            headerSize = sizeof(struct mach_header_64);
+        } else if (header->magic == MH_MAGIC) {
+            headerSize = sizeof(struct mach_header);
         } else {
-            command = (struct load_command *)((uint8_t*)header + sizeof(struct mach_header_64));
+            problem = @"Unsupported Mach-O header";
+            return;
         }
-        
-        for(int i = 0; i < header->ncmds; i++) {
-            if (command->cmd == LC_CODE_SIGNATURE) {
-                // fix #1794, malformed mach-o file, LC_CODE_SIGNATURE does not point to end of file
-                // https://github.com/apple-oss-distributions/Security/blob/db15acbe6a7f257a859ad9a3bb86097bfe0679d9/OSX/include/security_codesigning/codesign_alloc.cpp#L244
-                struct linkedit_data_command* csCmd = (struct linkedit_data_command* )command;
-                if(csCmd->dataoff + csCmd->datasize < sliceSize - 7 || csCmd->dataoff + csCmd->datasize > sliceSize) {
-                    csCmd->datasize = (uint32_t)sliceSize - csCmd->dataoff;
-                }
-                
+        if (sliceSize < headerSize) {
+            problem = @"Mach-O header exceeds slice";
+            return;
+        }
+        if ((uint64_t)header->sizeofcmds > sliceSize - headerSize) {
+            problem = @"Mach-O load commands exceed slice";
+            return;
+        }
+        uint64_t commandsStart = headerSize;
+        uint64_t commandsEnd = commandsStart + (uint64_t)header->sizeofcmds;
+        struct load_command *command = (struct load_command *)((uint8_t *)header + commandsStart);
+        for (uint32_t i = 0; i < header->ncmds; i++) {
+            uint64_t commandOffset = (uint64_t)((uint8_t *)command - (uint8_t *)header);
+            if (commandOffset > commandsEnd || commandsEnd - commandOffset < sizeof(struct load_command)) {
+                problem = @"Mach-O load command pointer exceeds slice";
+                return;
             }
-            
-            command = (struct load_command *)((void *)command + command->cmdsize);
+            uint64_t remaining = commandsEnd - commandOffset;
+            if (command->cmdsize < sizeof(struct load_command) || command->cmdsize > remaining) {
+                problem = @"Invalid Mach-O load command size";
+                return;
+            }
+            if (command->cmd == LC_CODE_SIGNATURE) {
+                if (command->cmdsize < sizeof(struct linkedit_data_command)) {
+                    problem = @"Truncated LC_CODE_SIGNATURE command";
+                    return;
+                }
+                struct linkedit_data_command *csCmd = (struct linkedit_data_command *)command;
+                uint64_t dataOffset = csCmd->dataoff;
+                uint64_t dataSize = csCmd->datasize;
+                BOOL malformed = dataOffset > sliceSize ||
+                    dataSize > sliceSize - dataOffset ||
+                    (sliceSize >= 7 && dataOffset + dataSize < sliceSize - 7);
+                if (malformed) {
+                    if (dataOffset > sliceSize || sliceSize - dataOffset > UINT32_MAX) {
+                        problem = @"LC_CODE_SIGNATURE offset exceeds slice";
+                        return;
+                    }
+                    csCmd->datasize = (uint32_t)(sliceSize - dataOffset);
+                }
+            }
+            command = (struct load_command *)((uint8_t *)command + command->cmdsize);
         }
     });
+    if (parseError) {
+        return [NSError errorWithDomain:@"LCMachO" code:1 userInfo:@{NSLocalizedDescriptionKey: parseError}];
+    }
+    if (problem) {
+        return [NSError errorWithDomain:@"LCMachO" code:1 userInfo:@{NSLocalizedDescriptionKey: problem}];
+    }
+    return nil;
 }
 
 static void signFiles(NSArray<NSURL *> *files, NSData *data, NSString *password, NSProgress *progress,
@@ -201,7 +246,6 @@ static void signFiles(NSArray<NSURL *> *files, NSData *data, NSString *password,
     NSMutableArray<NSString *> *failures = [NSMutableArray array];
     for (NSURL *url in files) {
         @autoreleasepool {
-            fixMachO(url);
             NSError *fileError = signFile(url, parameters);
             if (fileError) {
                 [failures addObject:[NSString stringWithFormat:@"%@: %@", url.path, fileError.localizedDescription]];

@@ -1,8 +1,7 @@
-import Combine
 import Foundation
 import UniformTypeIdentifiers
 
-final class SharePayload: ObservableObject {
+struct SharePayload {
     enum Kind {
         case loading
         case url(URL)
@@ -11,7 +10,7 @@ final class SharePayload: ObservableObject {
         case failed(String)
     }
 
-    @Published var kind: Kind = .loading
+    var kind: Kind = .loading
 
     var sharedURL: URL? {
         if case .url(let url) = kind {

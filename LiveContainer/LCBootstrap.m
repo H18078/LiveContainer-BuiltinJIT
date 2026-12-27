@@ -430,7 +430,9 @@ static void LCJITDiagMap(NSString *tag) {
 __attribute__((constructor)) static void LCBuiltInJITHoleAtLoad(void) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     NSString *script = [defaults stringForKey:@"LCBuiltInJITScript"];
-    BOOL keep = [defaults boolForKey:@"LCBuiltInJIT"]
+    NSDate *askedAt = [defaults objectForKey:@"LCBuiltInJITAskedAt"];
+    BOOL fresh = [askedAt isKindOfClass:NSDate.class] && -[askedAt timeIntervalSinceNow] <= 30.0;
+    BOOL keep = fresh && [defaults boolForKey:@"LCBuiltInJIT"]
         && (script.length == 0 || [script isEqualToString:@"universal"])
         && ![NSBundle.mainBundle.bundlePath hasSuffix:@".appex"];
     lcJITLowHoleKept = keep;
@@ -1063,6 +1065,23 @@ int LiveContainerMain(int argc, char *argv[]) {
 
     }
     NSSetUncaughtExceptionHandler(&exceptionHandler);
+    BOOL builtInJITRequested = [lcUserDefaults boolForKey:@"LCBuiltInJIT"];
+    NSDate *builtInJITAskedAt = [lcUserDefaults objectForKey:@"LCBuiltInJITAskedAt"];
+    BOOL builtInJITFresh = [builtInJITAskedAt isKindOfClass:NSDate.class] && -[builtInJITAskedAt timeIntervalSinceNow] <= 30.0;
+    if (!isLiveProcess && builtInJITRequested) {
+        if (!builtInJITFresh || (!selectedApp && !isSideStore)) {
+            NSLog(@"[LCBootstrap] discarding stale built-in StikJIT request");
+            [lcUserDefaults removeObjectForKey:@"LCBuiltInJIT"];
+            [lcUserDefaults removeObjectForKey:@"LCBuiltInJITScript"];
+            [lcUserDefaults removeObjectForKey:@"LCBuiltInJITAskedAt"];
+            [lcUserDefaults synchronize];
+            builtInJITRequested = NO;
+            if (lcJITLowHoleKept) {
+                LCBuiltInJITLowHoleBegin();
+                LCBuiltInJITLowHoleClose(@"no guest launch");
+            }
+        }
+    }
     if (selectedApp || isSideStore) {
         [lcUserDefaults removeObjectForKey:@"selected"];
         [lcUserDefaults removeObjectForKey:@"selectedContainer"];
@@ -1085,11 +1104,12 @@ int LiveContainerMain(int argc, char *argv[]) {
         // to answer it. Multitask mode: the guest loads in LiveProcess.appex; the
         // UI process starts the helper to attach to it and sets LCBuiltInJITShared
         // in the app group defaults, which LiveProcess waits on here.
-        if (!isLiveProcess && [lcUserDefaults boolForKey:@"LCBuiltInJIT"]) {
+        if (!isLiveProcess && builtInJITRequested && builtInJITFresh) {
             NSString *jitScript = [lcUserDefaults stringForKey:@"LCBuiltInJITScript"];
             if (jitScript.length == 0) jitScript = @"universal";
             [lcUserDefaults removeObjectForKey:@"LCBuiltInJIT"];
             [lcUserDefaults removeObjectForKey:@"LCBuiltInJITScript"];
+            [lcUserDefaults removeObjectForKey:@"LCBuiltInJITAskedAt"];
             // Only the universal script probes with brk #0x69, and `_M` regions
             // are a universal-protocol thing: the low hole is for those.
             BOOL universal = [jitScript isEqualToString:@"universal"];
@@ -1122,11 +1142,18 @@ int LiveContainerMain(int argc, char *argv[]) {
             [lcUserDefaults removeObjectForKey:@"LCBuiltInJITShared"];
             [lcUserDefaults removeObjectForKey:@"LCBuiltInJITSharedScript"];
             [lcUserDefaults synchronize];
-            if (waited) {
-                NSLog(@"[LCBootstrap] built-in StikJIT: debugger attached (multitask)");
-            } else {
-                NSLog(@"[LCBootstrap] built-in StikJIT: %@ (multitask)", waitError ?: @"no debugger");
+            if (!waited) {
+                NSString *startupError = waitError ?: @"Timed out waiting for the debugger.";
+                NSLog(@"[LCBootstrap] built-in StikJIT: %@ (multitask)", startupError);
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(100 * NSEC_PER_MSEC)), dispatch_get_main_queue(), ^{
+                    NSExtensionContext *context = [NSClassFromString(@"LiveProcessHandler") extensionContext];
+                    [context cancelRequestWithError:[NSError errorWithDomain:@"LiveProcess" code:1 userInfo:@{NSLocalizedDescriptionKey: startupError}]];
+                    exit(1);
+                });
+                CFRunLoopRun();
+                return 1;
             }
+            NSLog(@"[LCBootstrap] built-in StikJIT: debugger attached (multitask)");
         }
         NSString *appError = invokeAppMain(selectedApp, selectedContainer, argc, argv);
         if (appError) {

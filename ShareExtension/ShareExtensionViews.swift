@@ -12,33 +12,46 @@ struct ShareExtensionRootView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    let suggested = viewModel.suggestedApps()
-                    suggestedSection(apps: suggested, showsInstallAction: viewModel.shouldShowInstallAction())
-
-                    let regular = viewModel.regularApps()
-                    let hiddenApps = viewModel.hiddenRegularApps()
-                    let showHiddenUnlockButton = viewModel.shouldShowHiddenUnlockButton()
-
-                    if regular.isEmpty && !showHiddenUnlockButton && !(viewModel.hiddenUnlocked && !hiddenApps.isEmpty) {
-                        VStack(spacing: 8) {
-                            Image(systemName: "app")
-                                .font(.system(size: 28))
-                            Text("lc.appList.manageInPrimaryTip".loc)
-                        }
-                        .foregroundStyle(.secondary)
+                switch viewModel.payload.kind {
+                case .loading:
+                    ProgressView("lc.common.loading".loc)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 32)
-                    } else {
-                        appGridSection(title: "lc.tabView.apps".loc, apps: regular, includesHiddenUnlockButton: showHiddenUnlockButton)
-                    }
+                case .failed(let message):
+                    Text(message)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 14)
+                default:
+                    VStack(alignment: .leading, spacing: 16) {
+                        let suggested = viewModel.suggestedApps()
+                        suggestedSection(apps: suggested, showsInstallAction: viewModel.shouldShowInstallAction())
 
-                    if viewModel.hiddenUnlocked && !hiddenApps.isEmpty {
-                        appGridSection(title: "lc.appList.hiddenApps".loc, apps: hiddenApps)
+                        let regular = viewModel.regularApps()
+                        let hiddenApps = viewModel.hiddenRegularApps()
+                        let showHiddenUnlockButton = viewModel.shouldShowHiddenUnlockButton()
+
+                        if regular.isEmpty && !showHiddenUnlockButton && !(viewModel.hiddenUnlocked && !hiddenApps.isEmpty) {
+                            VStack(spacing: 8) {
+                                Image(systemName: "app")
+                                    .font(.system(size: 28))
+                                Text("lc.appList.manageInPrimaryTip".loc)
+                            }
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 32)
+                        } else {
+                            appGridSection(title: "lc.tabView.apps".loc, apps: regular, includesHiddenUnlockButton: showHiddenUnlockButton)
+                        }
+
+                        if viewModel.hiddenUnlocked && !hiddenApps.isEmpty {
+                            appGridSection(title: "lc.appList.hiddenApps".loc, apps: hiddenApps)
+                        }
                     }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 14)
                 }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 14)
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

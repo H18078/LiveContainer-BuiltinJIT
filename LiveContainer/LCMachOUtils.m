@@ -241,33 +241,71 @@ int LCPatchExecSlice(const char *path, struct mach_header_64 *header, uint64_t s
 
 NSString *LCParseMachO(const char *path, bool readOnly, LCParseMachOCallback callback) {
     int fd = open(path, readOnly ? O_RDONLY : O_RDWR, (mode_t)readOnly ? 0400 : 0600);
-    struct stat s;
-    fstat(fd, &s);
-    void *map = mmap(NULL, s.st_size, readOnly ? PROT_READ : (PROT_READ | PROT_WRITE), readOnly ? MAP_PRIVATE : MAP_SHARED, fd, 0);
-    if (map == MAP_FAILED) {
-        return [NSString stringWithFormat:@"Failed to map %s: %s", path, strerror(errno)];
+    if (fd < 0) {
+        return [NSString stringWithFormat:@"Failed to open %s: %s", path, strerror(errno)];
     }
-
+    struct stat s = {0};
+    if (fstat(fd, &s) != 0) {
+        int saved = errno;
+        close(fd);
+        return [NSString stringWithFormat:@"Failed to stat %s: %s", path, strerror(saved)];
+    }
+    if (s.st_size < (off_t)sizeof(uint32_t)) {
+        close(fd);
+        return @"Not a Mach-O file";
+    }
+    void *map = mmap(NULL, (size_t)s.st_size, readOnly ? PROT_READ : (PROT_READ | PROT_WRITE), readOnly ? MAP_PRIVATE : MAP_SHARED, fd, 0);
+    if (map == MAP_FAILED) {
+        int saved = errno;
+        close(fd);
+        return [NSString stringWithFormat:@"Failed to map %s: %s", path, strerror(saved)];
+    }
+    uint64_t fileSize = (uint64_t)s.st_size;
     uint32_t magic = *(uint32_t *)map;
     if (magic == FAT_CIGAM) {
-        // Find compatible slice
+        if (fileSize < sizeof(struct fat_header)) {
+            munmap(map, (size_t)s.st_size);
+            close(fd);
+            return @"Truncated fat Mach-O header";
+        }
         struct fat_header *header = (struct fat_header *)map;
-        struct fat_arch *arch = (struct fat_arch *)(map + sizeof(struct fat_header));
-        for (int i = 0; i < OSSwapInt32(header->nfat_arch); i++) {
+        uint32_t nfat = OSSwapInt32(header->nfat_arch);
+        uint64_t maxCount = (fileSize - sizeof(struct fat_header)) / sizeof(struct fat_arch);
+        if (nfat == 0 || nfat > maxCount) {
+            munmap(map, (size_t)s.st_size);
+            close(fd);
+            return @"Invalid fat Mach-O architecture count";
+        }
+        for (uint32_t i = 0; i < nfat; i++) {
+            struct fat_arch *arch = (struct fat_arch *)((uint8_t *)map + sizeof(struct fat_header) + i * sizeof(struct fat_arch));
             int cputype = OSSwapInt32(arch->cputype);
-            if (cputype == CPU_TYPE_ARM64 || cputype == CPU_TYPE_ARM) {
-                callback(path, (struct mach_header_64 *)(map + OSSwapInt32(arch->offset)), fd, map, OSSwapInt32(arch->size));
+            uint64_t offset = OSSwapInt32(arch->offset);
+            uint64_t size = OSSwapInt32(arch->size);
+            if (offset > fileSize || size == 0 || size > fileSize - offset) {
+                munmap(map, (size_t)s.st_size);
+                close(fd);
+                return @"Invalid fat Mach-O slice bounds";
             }
-            arch = (struct fat_arch *)((void *)arch + sizeof(struct fat_arch));
+            if (cputype == CPU_TYPE_ARM64 || cputype == CPU_TYPE_ARM) {
+                callback(path, (struct mach_header_64 *)((uint8_t *)map + offset), fd, map, size);
+            }
         }
     } else if (magic == MH_MAGIC_64 || magic == MH_MAGIC) {
-        callback(path, (struct mach_header_64 *)map, fd, map, s.st_size);
+        size_t headerSize = magic == MH_MAGIC_64 ? sizeof(struct mach_header_64) : sizeof(struct mach_header);
+        if (fileSize < headerSize) {
+            munmap(map, (size_t)s.st_size);
+            close(fd);
+            return @"Truncated Mach-O header";
+        }
+        callback(path, (struct mach_header_64 *)map, fd, map, fileSize);
     } else {
+        munmap(map, (size_t)s.st_size);
+        close(fd);
         return @"Not a Mach-O file";
     }
 
-    msync(map, s.st_size, MS_SYNC);
-    munmap(map, s.st_size);
+    msync(map, (size_t)s.st_size, MS_SYNC);
+    munmap(map, (size_t)s.st_size);
     close(fd);
     return nil;
 }
@@ -278,33 +316,62 @@ NSString *LCPatchMachOFixupARM64eSlice(const char *path) {
         return [NSString stringWithFormat:@"Failed to open %s: %s", path, strerror(errno)];
     }
     struct stat s = {0};
-    fstat(fd, &s);
-    void *map = mmap(NULL, s.st_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
-    if(map == MAP_FAILED) {
+    if (fstat(fd, &s) != 0) {
+        int saved = errno;
         close(fd);
-        return [NSString stringWithFormat:@"Failed to map %s: %s", path, strerror(errno)];
+        return [NSString stringWithFormat:@"Failed to stat %s: %s", path, strerror(saved)];
     }
-
+    if (s.st_size < (off_t)sizeof(uint32_t)) {
+        close(fd);
+        return @"Not a Mach-O file";
+    }
+    void *map = mmap(NULL, (size_t)s.st_size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if(map == MAP_FAILED) {
+        int saved = errno;
+        close(fd);
+        return [NSString stringWithFormat:@"Failed to map %s: %s", path, strerror(saved)];
+    }
+    uint64_t fileSize = (uint64_t)s.st_size;
+    NSString *error = nil;
     uint32_t magic = *(uint32_t *)map;
     if(magic == FAT_CIGAM) {
-        // Find arm64e slice without CPU_SUBTYPE_LIB64
-        struct fat_header *header = (struct fat_header *)map;
-        struct fat_arch *arch = (struct fat_arch *)(map + sizeof(struct fat_header));
-        for(int i = 0; i < OSSwapInt32(header->nfat_arch); i++) {
-            if(OSSwapInt32(arch->cputype) == CPU_TYPE_ARM64 && OSSwapInt32(arch->cpusubtype) == CPU_SUBTYPE_ARM64E) {
-                struct mach_header_64 *header = (struct mach_header_64 *)(map + OSSwapInt32(arch->offset));
-                header->cpusubtype |= CPU_SUBTYPE_LIB64;
-                arch->cpusubtype = htonl(header->cpusubtype);
-                break;
+        if (fileSize < sizeof(struct fat_header)) {
+            error = @"Truncated fat Mach-O header";
+        } else {
+            // Find arm64e slice without CPU_SUBTYPE_LIB64
+            struct fat_header *header = (struct fat_header *)map;
+            uint32_t nfat = OSSwapInt32(header->nfat_arch);
+            uint64_t maxCount = (fileSize - sizeof(struct fat_header)) / sizeof(struct fat_arch);
+            if (nfat == 0 || nfat > maxCount) {
+                error = @"Invalid fat Mach-O architecture count";
+            } else {
+                for (uint32_t i = 0; i < nfat; i++) {
+                    struct fat_arch *arch = (struct fat_arch *)((uint8_t *)map + sizeof(struct fat_header) + i * sizeof(struct fat_arch));
+                    uint64_t offset = OSSwapInt32(arch->offset);
+                    uint64_t size = OSSwapInt32(arch->size);
+                    if (offset > fileSize || size > fileSize - offset) {
+                        error = @"Invalid fat Mach-O slice bounds";
+                        break;
+                    }
+                    if(OSSwapInt32(arch->cputype) == CPU_TYPE_ARM64 && OSSwapInt32(arch->cpusubtype) == CPU_SUBTYPE_ARM64E) {
+                        if (size < sizeof(struct mach_header_64)) {
+                            error = @"Truncated arm64e Mach-O slice";
+                            break;
+                        }
+                        struct mach_header_64 *machHeader = (struct mach_header_64 *)((uint8_t *)map + offset);
+                        machHeader->cpusubtype |= CPU_SUBTYPE_LIB64;
+                        arch->cpusubtype = htonl(machHeader->cpusubtype);
+                        break;
+                    }
+                }
             }
-            arch = (struct fat_arch *)((void *)arch + sizeof(struct fat_arch));
         }
     }
 
-    msync(map, s.st_size, MS_SYNC);
-    munmap(map, s.st_size);
+    msync(map, (size_t)s.st_size, MS_SYNC);
+    munmap(map, (size_t)s.st_size);
     close(fd);
-    return nil;
+    return error;
 }
 
 void LCPatchAppBundleFixupARM64eSlice(NSURL *bundleURL) {

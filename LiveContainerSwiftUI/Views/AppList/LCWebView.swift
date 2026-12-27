@@ -22,10 +22,10 @@ struct LCWebView: View {
     @State private var isLoading = false
     @State private var showShareSheet = false
     
-    @State private var runAppAlert = YesNoHelper()
+    @StateObject private var runAppAlert = YesNoHelper()
     @State private var runAppAlertMsg = ""
     
-    @State private var installAppAlert = YesNoHelper()
+    @StateObject private var installAppAlert = YesNoHelper()
     @State private var installAppAlertMsg = ""
     
     @State private var errorShow = false
@@ -74,6 +74,10 @@ struct LCWebView: View {
                 didAppear = true
                 webView.loadURL(url: url)
             }
+        }
+        .onDisappear {
+            runAppAlert.close(result: nil)
+            installAppAlert.close(result: nil)
         }
         .sheet(isPresented: $showShareSheet) {
             ActivityViewController(activityItems: [currentURL])
@@ -260,9 +264,10 @@ struct LCWebView: View {
         var appListsToConsider = [sharedModel.apps]
         
         if url.scheme == "itms-services", let handler = itmsServicesHandler {
-            installAppAlertMsg = "lc.webView.installAppDesc"
+            installAppAlertMsg = "lc.webView.installAppDesc".loc
             
-            if let doInstall = await installAppAlert.open(), !doInstall {
+            let doInstall = await installAppAlert.open()
+            guard doInstall == true else {
                 return
             }
             isPresent = false
@@ -309,7 +314,8 @@ struct LCWebView: View {
         
         runAppAlertMsg = "lc.webView.pageLaunch %@".localizeWithFormat(appToLaunch.appInfo.displayName()!)
         
-        if let doRunApp = await runAppAlert.open(), !doRunApp {
+        let doRunApp = await runAppAlert.open()
+        guard doRunApp == true else {
             return
         }
         
@@ -352,7 +358,8 @@ struct LCWebView: View {
         }
         
         runAppAlertMsg = "lc.webView.pageCanBeOpenIn %@".localizeWithFormat(appToLaunch.appInfo.displayName()!)
-        if let doRunApp = await runAppAlert.open(), !doRunApp {
+        let doRunApp = await runAppAlert.open()
+        guard doRunApp == true else {
             return
         }
         await launchToApp(app: appToLaunch, url: url)

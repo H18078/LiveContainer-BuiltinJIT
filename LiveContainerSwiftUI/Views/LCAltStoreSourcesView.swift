@@ -120,13 +120,15 @@ final class AltStoreSourcesViewModel: ObservableObject {
         var source: AltStoreSource?
         var isLoading: Bool
         var error: String?
+        var requestID: UUID?
         
-        init(url: URL, isLoading: Bool = false, source: AltStoreSource? = nil, error: String? = nil) {
+        init(url: URL, isLoading: Bool = false, source: AltStoreSource? = nil, error: String? = nil, requestID: UUID? = nil) {
             self.url = url
             self.id = url
             self.isLoading = isLoading
             self.source = source
             self.error = error
+            self.requestID = requestID
         }
         
         var displayName: String {
@@ -192,26 +194,28 @@ final class AltStoreSourcesViewModel: ObservableObject {
     }
     
     func refreshAllSources() async {
-        guard !sources.isEmpty else {
+        guard !sources.isEmpty, !isRefreshingAll else {
             return
         }
         isRefreshingAll = true
+        defer { isRefreshingAll = false }
         for url in sources.map({ $0.url }) {
             await refreshSource(url: url)
         }
-        isRefreshingAll = false
     }
     
     private func refreshSource(url: URL) async {
         guard let index = sources.firstIndex(where: { $0.url == url }) else {
             return
         }
+        let requestID = UUID()
         sources[index].isLoading = true
         sources[index].error = nil
+        sources[index].requestID = requestID
         let previousData = cachedData(for: url)
         do {
             let (source, data) = try await AltStoreSourceLoader.load(from: url)
-            guard let sourceIndex = sources.firstIndex(where: { $0.url == url }) else {
+            guard let sourceIndex = sources.firstIndex(where: { $0.url == url && $0.requestID == requestID }) else {
                 return
             }
             if let previousData, previousData == data {
@@ -222,7 +226,7 @@ final class AltStoreSourcesViewModel: ObservableObject {
             sources[sourceIndex].isLoading = false
             storeCache(data, for: url)
         } catch {
-            if let sourceIndex = sources.firstIndex(where: { $0.url == url }) {
+            if let sourceIndex = sources.firstIndex(where: { $0.url == url && $0.requestID == requestID }) {
                 sources[sourceIndex].error = error.localizedDescription
                 sources[sourceIndex].isLoading = false
             }
@@ -487,7 +491,7 @@ struct LCSourcesView: View {
     @StateObject private var viewModel = AltStoreSourcesViewModel()
     @State private var errorMessage: String?
     @State private var sourcePendingRemoval: AltStoreSourcesViewModel.SourceItem?
-    @ObservedObject public var searchContext: SearchContext = SearchContext()
+    @StateObject private var searchContext = SearchContext()
     @State private var expandedSources: Set<URL> = []
     @State private var isManagingSources = false
     
@@ -1001,7 +1005,7 @@ private struct LCSourceAppBanner: View {
     let source: AltStoreSource
     let installAction: (AltStoreSourceApp) -> Void
     
-    @AppStorage("dynamicColors") private var dynamicColors = true
+    @AppStorage("dynamicColors", store: LCUtils.appGroupUserDefault) private var dynamicColors = true
     
     private var tint: Color? {
         guard dynamicColors else { return nil }

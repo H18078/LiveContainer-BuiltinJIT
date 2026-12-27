@@ -25,6 +25,9 @@ enum LCBuiltInJIT {
     /// Set in Settings before LiveContainer restarts into the guest; read and
     /// cleared by LiveContainerMain (LCBootstrap.m) just before invokeAppMain.
     static let pendingKey = "LCBuiltInJIT"
+    /// When the pending launch was requested, so an interrupted relaunch cannot
+    /// trigger JIT on a later, unrelated launch.
+    static let askedAtKey = "LCBuiltInJITAskedAt"
     /// The script for the next classic launch ("universal", "legacy", "js:<base64>").
     static let scriptKey = "LCBuiltInJITScript"
     /// Settings > JIT: the default script for apps without one of their own, in
@@ -125,9 +128,15 @@ enum LCBuiltInJIT {
         guard !data.isEmpty else {
             throw NSError(domain: "LCBuiltInJIT", code: 1, userInfo: [NSLocalizedDescriptionKey: "That file is empty."])
         }
-        let destination = URL(fileURLWithPath: pairingPath)
-        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var destination = URL(fileURLWithPath: pairingPath)
+        let fileManager = FileManager.default
+        var directory = destination.deletingLastPathComponent()
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try directory.setResourceValues(values)
         try data.write(to: destination, options: [.atomic, .completeFileProtection])
+        try destination.setResourceValues(values)
     }
 
     static func removePairing() {

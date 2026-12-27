@@ -14,15 +14,47 @@ static Class _LSOpenConfigurationClass;
 @implementation LCShareExtensionLauncher
 
 + (BOOL)openURLFromShareExtension:(NSURL *)url {
-    return [self openURLFromShareExtensionWithOptions:@{ @"url": url }];
+    __block BOOL result = NO;
+    dispatch_semaphore_t sema = dispatch_semaphore_create(0);
+    [self openURLFromShareExtension:url completionHandler:^(BOOL success) {
+        result = success;
+        dispatch_semaphore_signal(sema);
+    }];
+    dispatch_semaphore_wait(sema, DISPATCH_TIME_FOREVER);
+    return result;
+}
+
++ (void)openURLFromShareExtension:(NSURL *)url completionHandler:(void (^ _Nonnull)(BOOL))completionHandler {
+    [self openURLFromShareExtensionWithOptions:@{ @"url": url } completionHandler:completionHandler];
 }
 
 + (BOOL)openURLFromShareExtensionWithOptions:(NSDictionary *)options {
+    __block BOOL result = NO;
+    dispatch_semaphore_t sema = dispatch_semaphore_create(0);
+    [self openURLFromShareExtensionWithOptions:options completionHandler:^(BOOL success) {
+        result = success;
+        dispatch_semaphore_signal(sema);
+    }];
+    dispatch_semaphore_wait(sema, DISPATCH_TIME_FOREVER);
+    return result;
+}
+
++ (void)openURLFromShareExtensionWithOptions:(NSDictionary *)options completionHandler:(void (^ _Nonnull)(BOOL))completionHandler {
     // unfortunately SpringBoard blocks openURL for iOS 10+ new extension types, so we need to chain through this old extension type to open the URL
     NSURL *url = options[@"url"];
     if (![url isKindOfClass:NSURL.class]) {
-        return NO;
+        completionHandler(NO);
+        return;
     }
+
+    __block BOOL completed = NO;
+    void (^finish)(BOOL) = ^(BOOL success) {
+        if (completed) {
+            return;
+        }
+        completed = YES;
+        completionHandler(success);
+    };
 
     LSApplicationWorkspace* workspace = [LSApplicationWorkspaceClass defaultWorkspace];
 
@@ -34,34 +66,32 @@ static Class _LSOpenConfigurationClass;
         bundleIdToLaunch = [NSUserDefaults.lcSharedDefaults stringForKey:[NSString stringWithFormat:@"LCBundleID.%@", scheme]];
     }
 
-    __block BOOL success = NO;
-    if(scheme) {
-        NSNumber *classicMode = options[@"classicMode"];
-        if ([classicMode isKindOfClass:NSNumber.class] && classicMode.unsignedIntegerValue != 0) {
-            _LSOpenConfiguration *classicConfig = [[_LSOpenConfigurationClass alloc] init];
-            classicConfig.frontBoardOptions = @{
-                FBSOpenApplicationOptionKeyActivateAsClassic: classicMode
-            };
-            [workspace openApplicationWithBundleIdentifier:bundleIdToLaunch configuration:classicConfig completionHandler:nil];
-        }
+    if (!scheme || !bundleIdToLaunch.length) {
+        finish([workspace openURL:url]);
+        return;
+    }
 
-        _LSOpenConfiguration *config = [[_LSOpenConfigurationClass alloc] init];
-        config.frontBoardOptions = @{
-            FBSOpenApplicationOptionKeyPayloadURL: url
+    NSNumber *classicMode = options[@"classicMode"];
+    if ([classicMode isKindOfClass:NSNumber.class] && classicMode.unsignedIntegerValue != 0) {
+        _LSOpenConfiguration *classicConfig = [[_LSOpenConfigurationClass alloc] init];
+        classicConfig.frontBoardOptions = @{
+            FBSOpenApplicationOptionKeyActivateAsClassic: classicMode
         };
-        dispatch_semaphore_t sema = dispatch_semaphore_create(0);
-
-        [workspace openApplicationWithBundleIdentifier:bundleIdToLaunch usingConfiguration:config completionHandler:^(BOOL success1, NSError * err) {
-            success = success1;
-            dispatch_semaphore_signal(sema);
-        }];
-        dispatch_semaphore_wait(sema, DISPATCH_TIME_FOREVER);
-    }
-    if(!success) {
-        [workspace openURL:url];
+        [workspace openApplicationWithBundleIdentifier:bundleIdToLaunch configuration:classicConfig completionHandler:nil];
     }
 
-    return true;
+    _LSOpenConfiguration *config = [[_LSOpenConfigurationClass alloc] init];
+    config.frontBoardOptions = @{
+        FBSOpenApplicationOptionKeyPayloadURL: url
+    };
+
+    [workspace openApplicationWithBundleIdentifier:bundleIdToLaunch usingConfiguration:config completionHandler:^(BOOL success, NSError * err) {
+        BOOL opened = success;
+        if (!opened) {
+            opened = [workspace openURL:url];
+        }
+        finish(opened);
+    }];
 }
 
 + (BOOL)canOpenURLFromShareExtension:(NSURL *)url {

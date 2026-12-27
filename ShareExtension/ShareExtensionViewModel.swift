@@ -11,6 +11,7 @@ final class ShareExtensionViewModel: ObservableObject {
     @Published var hiddenUnlocked = false
     @Published var isLaunching = false
     @Published var errorMessage: String?
+    private var requestEnded = false
 
     var allApps: [ShareApp] = []
     var sharedDefaults: UserDefaults?
@@ -37,6 +38,7 @@ final class ShareExtensionViewModel: ObservableObject {
         if let context {
             currentContext = context
         }
+        requestEnded = false
         Task {
             do {
                 let loaded = try await SharePayload.load(from: context)
@@ -59,6 +61,7 @@ final class ShareExtensionViewModel: ObservableObject {
     }
 
     func cancelRequest() {
+        requestEnded = true
         currentContext?.cancelRequest(withError: ShareExtensionError("Cancelled"))
     }
 
@@ -419,7 +422,7 @@ final class ShareExtensionViewModel: ObservableObject {
             }
 
             if app.isBuiltInSideStore {
-                try launchBuiltInSideStore(context: context)
+                try await launchBuiltInSideStore(context: context)
                 return
             }
 
@@ -429,8 +432,12 @@ final class ShareExtensionViewModel: ObservableObject {
                 throw ShareExtensionError("Unable to build launch URL.")
             }
 
-            LCShareExtensionLauncher.openURL(fromShareExtension: launchURL)
-            (context ?? currentContext)?.completeRequest(returningItems: nil, completionHandler: nil)
+            let opened = await openInLiveContainer(launchURL)
+            guard !requestEnded, !Task.isCancelled else { return }
+            guard opened else {
+                throw ShareExtensionError("lc.shareExtension.error.openFailed".loc)
+            }
+            completeRequest(context: context)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -466,8 +473,12 @@ final class ShareExtensionViewModel: ObservableObject {
                 throw ShareExtensionError("Unable to build install URL.")
             }
 
-            LCShareExtensionLauncher.openURL(fromShareExtension: installURL)
-            (context ?? currentContext)?.completeRequest(returningItems: nil, completionHandler: nil)
+            let opened = await openInLiveContainer(installURL)
+            guard !requestEnded, !Task.isCancelled else { return }
+            guard opened else {
+                throw ShareExtensionError("lc.shareExtension.error.openFailed".loc)
+            }
+            completeRequest(context: context)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -489,7 +500,7 @@ final class ShareExtensionViewModel: ObservableObject {
         }
     }
 
-    private func launchBuiltInSideStore(context: NSExtensionContext?) throws {
+    private func launchBuiltInSideStore(context: NSExtensionContext?) async throws {
         let launchURLString = try preparePayloadForLaunch()
 
         sharedDefaults?.set("livecontainer", forKey: "LCLaunchExtensionScheme")
@@ -513,7 +524,25 @@ final class ShareExtensionViewModel: ObservableObject {
             throw ShareExtensionError("Unable to build SideStore launch URL.")
         }
 
-        LCShareExtensionLauncher.openURL(fromShareExtension: launchURL)
+        let opened = await openInLiveContainer(launchURL)
+        guard !requestEnded, !Task.isCancelled else { return }
+        guard opened else {
+            throw ShareExtensionError("lc.shareExtension.error.openFailed".loc)
+        }
+        completeRequest(context: context)
+    }
+
+    private func openInLiveContainer(_ url: URL) async -> Bool {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            LCShareExtensionLauncher.openURL(fromShareExtension: url) { success in
+                continuation.resume(returning: success)
+            }
+        }
+    }
+
+    private func completeRequest(context: NSExtensionContext?) {
+        guard !requestEnded else { return }
+        requestEnded = true
         (context ?? currentContext)?.completeRequest(returningItems: nil, completionHandler: nil)
     }
 

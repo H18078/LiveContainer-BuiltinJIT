@@ -662,7 +662,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Czy chcesz usunąć folder danych? Możesz pozostawić go "
+            "value" : "Czy usunąć również dane aplikacji %@? Możesz je zachować na później."
           }
         },
         "pt-BR" : {
@@ -19933,7 +19933,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Identyfikator Pakietu LiveContainer \"%@\", nie jest zgodny z identyfikatorem aplikacji w upoważnieniach, które oczekują, aby."
+            "value" : "Identyfikator pakietu LiveContainer „%@” nie odpowiada oczekiwanemu „%@”. Niektóre funkcje mogą być niedostępne."
           }
         },
         "pt-BR" : {
@@ -39857,6 +39857,112 @@
             "state" : "translated",
             "value" : "iOS 未執行持續處理任務（%@）：只有約 30 秒背景時間。"
           }
+        }
+      }
+    },
+    "lc.shareExtension.error.openFailed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : { "state" : "translated", "value" : "تعذّر فتح التطبيق." }
+        },
+        "de" : {
+          "stringUnit" : { "state" : "translated", "value" : "Die App konnte nicht geöffnet werden." }
+        },
+        "en" : {
+          "stringUnit" : { "state" : "translated", "value" : "Unable to open the app." }
+        },
+        "es" : {
+          "stringUnit" : { "state" : "translated", "value" : "No se pudo abrir la app." }
+        },
+        "fr" : {
+          "stringUnit" : { "state" : "translated", "value" : "Impossible d’ouvrir l’app." }
+        },
+        "it" : {
+          "stringUnit" : { "state" : "translated", "value" : "Impossibile aprire l’app." }
+        },
+        "ja" : {
+          "stringUnit" : { "state" : "translated", "value" : "アプリを開けませんでした。" }
+        },
+        "ko" : {
+          "stringUnit" : { "state" : "translated", "value" : "앱을 열 수 없습니다." }
+        },
+        "pl" : {
+          "stringUnit" : { "state" : "translated", "value" : "Nie udało się otworzyć aplikacji." }
+        },
+        "pt-BR" : {
+          "stringUnit" : { "state" : "translated", "value" : "Não foi possível abrir o app." }
+        },
+        "ru" : {
+          "stringUnit" : { "state" : "translated", "value" : "Не удалось открыть приложение." }
+        },
+        "sv" : {
+          "stringUnit" : { "state" : "translated", "value" : "Det gick inte att öppna appen." }
+        },
+        "tr" : {
+          "stringUnit" : { "state" : "translated", "value" : "Uygulama açılamadı." }
+        },
+        "vi" : {
+          "stringUnit" : { "state" : "translated", "value" : "Không thể mở ứng dụng." }
+        },
+        "zh-Hans" : {
+          "stringUnit" : { "state" : "translated", "value" : "无法打开该应用。" }
+        },
+        "zh-Hant" : {
+          "stringUnit" : { "state" : "translated", "value" : "無法開啟此 App。" }
+        }
+      }
+    },
+    "lc.settings.saveCertificateError" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : { "state" : "translated", "value" : "تعذّر حفظ شهادة التوقيع بأمان." }
+        },
+        "de" : {
+          "stringUnit" : { "state" : "translated", "value" : "Das Signaturzertifikat konnte nicht sicher gespeichert werden." }
+        },
+        "en" : {
+          "stringUnit" : { "state" : "translated", "value" : "The signing certificate could not be stored securely." }
+        },
+        "es" : {
+          "stringUnit" : { "state" : "translated", "value" : "No se pudo guardar el certificado de firma de forma segura." }
+        },
+        "fr" : {
+          "stringUnit" : { "state" : "translated", "value" : "Le certificat de signature n’a pas pu être enregistré en toute sécurité." }
+        },
+        "it" : {
+          "stringUnit" : { "state" : "translated", "value" : "Impossibile salvare il certificato di firma in modo sicuro." }
+        },
+        "ja" : {
+          "stringUnit" : { "state" : "translated", "value" : "署名用証明書を安全に保存できませんでした。" }
+        },
+        "ko" : {
+          "stringUnit" : { "state" : "translated", "value" : "서명 인증서를 안전하게 저장할 수 없습니다." }
+        },
+        "pl" : {
+          "stringUnit" : { "state" : "translated", "value" : "Nie udało się bezpiecznie zapisać certyfikatu podpisywania." }
+        },
+        "pt-BR" : {
+          "stringUnit" : { "state" : "translated", "value" : "Não foi possível armazenar o certificado de assinatura com segurança." }
+        },
+        "ru" : {
+          "stringUnit" : { "state" : "translated", "value" : "Не удалось безопасно сохранить сертификат для подписи." }
+        },
+        "sv" : {
+          "stringUnit" : { "state" : "translated", "value" : "Signeringscertifikatet kunde inte sparas på ett säkert sätt." }
+        },
+        "tr" : {
+          "stringUnit" : { "state" : "translated", "value" : "İmzalama sertifikası güvenli biçimde kaydedilemedi." }
+        },
+        "vi" : {
+          "stringUnit" : { "state" : "translated", "value" : "Không thể lưu chứng chỉ ký một cách an toàn." }
+        },
+        "zh-Hans" : {
+          "stringUnit" : { "state" : "translated", "value" : "无法安全保存签名证书。" }
+        },
+        "zh-Hant" : {
+          "stringUnit" : { "state" : "translated", "value" : "無法安全儲存簽署憑證。" }
         }
       }
     }

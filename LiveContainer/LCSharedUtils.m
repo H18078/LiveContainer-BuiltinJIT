@@ -3,6 +3,7 @@
 #import "UIKitPrivate.h"
 #import "utils.h"
 @import MachO;
+@import Security;
 
 extern NSUserDefaults *lcUserDefaults;
 extern NSString *lcAppUrlScheme;
@@ -10,6 +11,91 @@ extern NSBundle *lcMainBundle;
 
 NSString* FBSOpenApplicationOptionKeyActivateAsClassic = @"__ActivateAsClassic";
 NSString* FBSOpenApplicationOptionKeyPayloadURL = @"__PayloadURL";
+
+static NSString *const LCCertificateKeychainService = @"com.kdt.livecontainer.signing";
+static NSString *const LCCertificateKeychainAccount = @"certificate";
+static NSString *const LCCertificatePasswordKeychainAccount = @"password";
+
+static NSString *LCCertificateKeychainAccessGroup(void) {
+    NSString *team = [LCSharedUtils teamIdentifier];
+    return team.length ? [NSString stringWithFormat:@"%@.com.kdt.livecontainer.shared", team] : nil;
+}
+
+static NSMutableDictionary *LCCertificateKeychainQuery(NSString *account) {
+    NSMutableDictionary *query = [@{
+        (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
+        (__bridge id)kSecAttrService: LCCertificateKeychainService,
+        (__bridge id)kSecAttrAccount: account,
+    } mutableCopy];
+    NSString *group = LCCertificateKeychainAccessGroup();
+    if (group.length) {
+        query[(__bridge id)kSecAttrAccessGroup] = group;
+    }
+    return query;
+}
+
+static NSData *LCCertificateKeychainData(NSString *account) {
+    NSMutableDictionary *query = LCCertificateKeychainQuery(account);
+    query[(__bridge id)kSecReturnData] = @YES;
+    query[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
+    CFTypeRef result = NULL;
+    OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
+    if (status != errSecSuccess || !result) {
+        return nil;
+    }
+    id object = CFBridgingRelease(result);
+    return [object isKindOfClass:NSData.class] ? object : nil;
+}
+
+static BOOL LCCertificateKeychainStore(NSData *data, NSString *account) {
+    if (![data isKindOfClass:NSData.class]) {
+        return NO;
+    }
+    NSMutableDictionary *query = LCCertificateKeychainQuery(account);
+    OSStatus status = SecItemUpdate((__bridge CFDictionaryRef)query,
+                                    (__bridge CFDictionaryRef)@{(__bridge id)kSecValueData: data});
+    if (status == errSecItemNotFound) {
+        query[(__bridge id)kSecValueData] = data;
+        query[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleWhenUnlockedThisDeviceOnly;
+        status = SecItemAdd((__bridge CFDictionaryRef)query, NULL);
+    }
+    if (status != errSecSuccess) {
+        NSLog(@"[LC] Could not store signing credential %@ in Keychain (%d)", account, (int)status);
+    }
+    return status == errSecSuccess;
+}
+
+static BOOL LCCertificateKeychainDelete(NSString *account) {
+    NSDictionary *query = LCCertificateKeychainQuery(account);
+    OSStatus status = SecItemDelete((__bridge CFDictionaryRef)query);
+    return status == errSecSuccess || status == errSecItemNotFound;
+}
+
+static NSData *LCLegacyCertificateData(void) {
+    NSUserDefaults *shared = NSUserDefaults.lcSharedDefaults;
+    id data = [shared objectForKey:@"LCCertificateData"];
+    if (![data isKindOfClass:NSData.class]) {
+        data = [NSUserDefaults.standardUserDefaults objectForKey:@"LCCertificateData"];
+    }
+    return [data isKindOfClass:NSData.class] ? data : nil;
+}
+
+static NSString *LCLegacyCertificatePassword(void) {
+    NSUserDefaults *shared = NSUserDefaults.lcSharedDefaults;
+    id password = [shared objectForKey:@"LCCertificatePassword"];
+    if (![password isKindOfClass:NSString.class]) {
+        password = [NSUserDefaults.standardUserDefaults objectForKey:@"LCCertificatePassword"];
+    }
+    return [password isKindOfClass:NSString.class] ? password : nil;
+}
+
+static void LCClearLegacyCertificateStorage(void) {
+    NSUserDefaults *shared = NSUserDefaults.lcSharedDefaults;
+    [shared removeObjectForKey:@"LCCertificateData"];
+    [shared removeObjectForKey:@"LCCertificatePassword"];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:@"LCCertificateData"];
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:@"LCCertificatePassword"];
+}
 
 @implementation LCSharedUtils
 
@@ -118,9 +204,56 @@ NSString* FBSOpenApplicationOptionKeyPayloadURL = @"__PayloadURL";
     return appGroupPath;
 }
 
++ (NSData *)certificateData {
+    NSData *data = LCCertificateKeychainData(LCCertificateKeychainAccount);
+    if (data.length) {
+        return data;
+    }
+    return LCLegacyCertificateData();
+}
+
 + (NSString *)certificatePassword {
-    NSUserDefaults* nud = NSUserDefaults.lcSharedDefaults ?: NSUserDefaults.standardUserDefaults;
-    return [nud objectForKey:@"LCCertificatePassword"];
+    NSData *data = LCCertificateKeychainData(LCCertificatePasswordKeychainAccount);
+    if (data) {
+        NSString *password = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+        if (password) {
+            return password;
+        }
+    }
+    NSString *legacy = LCLegacyCertificatePassword();
+    if (legacy) {
+        NSData *certificate = LCLegacyCertificateData();
+        if (certificate.length) {
+            [self storeCertificateWithData:certificate password:legacy];
+        }
+        return legacy;
+    }
+    return nil;
+}
+
++ (BOOL)storeCertificateWithData:(NSData *)data password:(NSString *)password {
+    if (![data isKindOfClass:NSData.class] || data.length == 0 || ![password isKindOfClass:NSString.class]) {
+        return NO;
+    }
+    NSData *passwordData = [password dataUsingEncoding:NSUTF8StringEncoding];
+    if (!passwordData) {
+        return NO;
+    }
+    BOOL storedData = LCCertificateKeychainStore(data, LCCertificateKeychainAccount);
+    BOOL storedPassword = LCCertificateKeychainStore(passwordData, LCCertificatePasswordKeychainAccount);
+    if (!storedData || !storedPassword) {
+        if (storedData) LCCertificateKeychainDelete(LCCertificateKeychainAccount);
+        if (storedPassword) LCCertificateKeychainDelete(LCCertificatePasswordKeychainAccount);
+        return NO;
+    }
+    LCClearLegacyCertificateStorage();
+    return YES;
+}
+
++ (void)removeCertificate {
+    LCCertificateKeychainDelete(LCCertificateKeychainAccount);
+    LCCertificateKeychainDelete(LCCertificatePasswordKeychainAccount);
+    LCClearLegacyCertificateStorage();
 }
 
 + (BOOL)launchToGuestAppWithClassicMode:(NSUInteger)classicMode {

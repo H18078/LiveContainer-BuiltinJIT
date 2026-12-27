@@ -13,7 +13,9 @@ struct LCStorageManagementView: View {
                 isCalculating: model.isCalculating,
                 errorInfo: model.errorInfo
             )
-            LCInstalledAppsSection(breakdown: model.breakdown)
+            if model.isCalculating || model.breakdown != nil {
+                LCInstalledAppsSection(breakdown: model.breakdown)
+            }
         }
         .navigationTitle("lc.settings.storageManagement".loc)
         .navigationBarTitleDisplayMode(.inline)
@@ -23,7 +25,7 @@ struct LCStorageManagementView: View {
         .task {
             if !refreshed {
                 await refresh()
-                refreshed = true
+                refreshed = model.breakdown != nil
             }
         }
     }

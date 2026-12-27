@@ -170,10 +170,11 @@ public struct ExpandableText: View {
 
     /// Unfurling keeps the calm reveal's pace without its give; tucking back is the quicker dismiss. Neither
     /// overshoots, so the edge of a paragraph being read, and the rows below it, never bounce. The literal is on
-    /// purpose and tied to calm's duration: `value` has no give but is quicker.
-    private func fold(opening: Bool) -> Animation {
-        guard opening, !reduceMotion else { return opening ? motion.reveal : motion.dismiss }
-        return .spring(duration: PieceMotion.calm.duration, bounce: 0)
+    /// purpose and tied to calm's duration: `value` has no give but is quicker. Reduce Motion updates the height
+    /// without animating the surrounding layout.
+    private func fold(opening: Bool) -> Animation? {
+        guard !reduceMotion else { return nil }
+        return opening ? .spring(duration: PieceMotion.calm.duration, bounce: 0) : motion.dismiss
     }
 
     /// The fade at the end of the last line returns a beat into the collapse, once the fold has passed most of the
@@ -254,7 +255,7 @@ public struct ExpandableText: View {
             // The text element always reads in full; the action only resizes it for sighted VoiceOver users.
             .accessibilityActions {
                 if truncated && isEnabled && (!expanded || showsLess) {
-                    Button(expanded ? LocalizedStringKey("Show less") : LocalizedStringKey("Show more")) {
+                    Button(expanded ? lessLabel : moreLabel) {
                         toggle()
                     }
                 }

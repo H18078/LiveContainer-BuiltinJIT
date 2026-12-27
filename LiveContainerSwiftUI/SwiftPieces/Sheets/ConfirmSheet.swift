@@ -39,7 +39,7 @@ import SwiftUI
 ///   - style: Colors and corner radius. Defaults to the SwiftPieces house palette, adapting to light and dark.
 ///   - confirm: Async handler for the primary button. Cancel melts back into the button, which spins and reads Working until it returns, then turns green with a check and Done that the tile answers a beat later, then the card dismisses.
 public extension View {
-    func confirmSheet(isPresented: Binding<Bool>, inline: Bool = false, systemImage: String, title: String, message: String, confirmTitle: String = "Confirm", cancelTitle: String = "Cancel", isDestructive: Bool = false, style: ConfirmSheet.Style = .standard, confirm: @escaping () async -> Void) -> some View {
+    func confirmSheet(isPresented: Binding<Bool>, inline: Bool = false, systemImage: String, title: String, message: String, confirmTitle: String = "Confirm", cancelTitle: String = "Cancel", isDestructive: Bool = false, style: ConfirmSheet.Style = .standard, confirm: @escaping () async throws -> Void) -> some View {
         modifier(ConfirmSheet.Presenter(isPresented: isPresented, inline: inline, style: style, card: ConfirmSheet(isPresented: isPresented, systemImage: systemImage, title: title, message: message, confirmTitle: confirmTitle, cancelTitle: cancelTitle, isDestructive: isDestructive, style: style, confirm: confirm)))
     }
 }
@@ -96,6 +96,7 @@ public struct ConfirmSheet: View {
     @ScaledMetric(relativeTo: .title) private var titleSize: CGFloat = 26
     @Binding private var isPresented: Bool
     @State private var phase: Phase = .presenting
+    @State private var errorMessage: String?
     @State private var presentTick = 0
     @State private var tileDone = false  // only ever turns on: a beat after the button's check
     @State private var warned = false    // only ever turns on: the destructive warning, once per presentation
@@ -110,9 +111,9 @@ public struct ConfirmSheet: View {
     private let cancelTitle: String
     private let isDestructive: Bool
     private let style: Style
-    private let confirm: () async -> Void
+    private let confirm: () async throws -> Void
 
-    public init(isPresented: Binding<Bool>, systemImage: String, title: String, message: String, confirmTitle: String = "Confirm", cancelTitle: String = "Cancel", isDestructive: Bool = false, style: Style = .standard, confirm: @escaping () async -> Void) {
+    public init(isPresented: Binding<Bool>, systemImage: String, title: String, message: String, confirmTitle: String = "Confirm", cancelTitle: String = "Cancel", isDestructive: Bool = false, style: Style = .standard, confirm: @escaping () async throws -> Void) {
         self._isPresented = isPresented
         self.systemImage = systemImage
         self.title = title
@@ -169,6 +170,13 @@ public struct ConfirmSheet: View {
                 .foregroundStyle(style.secondaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
+            if let errorMessage {
+                Text(errorMessage)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(style.destructive)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
+            }
 
             // Two separate actions, so they rest apart: each its own glass capsule, gooey only while cancel buds out of
             // confirm or melts back into it.
@@ -193,7 +201,10 @@ public struct ConfirmSheet: View {
         .geometryGroup()
         .sensoryFeedback(.warning, trigger: warned) { _, new in new }
         .sensoryFeedback(.success, trigger: phase) { _, new in new == .done }
-        .onAppear { phase = .idle }
+        .onAppear {
+            phase = .idle
+            errorMessage = nil
+        }
         // The tile's bounce, the split and the destructive warning wait for the card to land, so they aren't spent
         // mid-slide. A confirm before then has already played the warning, and leaves cancel inside confirm; after a
         // cancel a warning would contradict the person.
@@ -214,13 +225,23 @@ public struct ConfirmSheet: View {
         return Button(role: isDestructive ? .destructive : nil) {
             guard phase == .idle || phase == .presenting else { return }
             warn()  // a confirm before the card lands still gets its warning, on the tap
+            errorMessage = nil
             phase = .confirming
             // The choice is made, so cancel melts back into the button that made it.
             if buds.contains("cancel") {
                 Task { await buds.gather(["cancel"], reduceMotion: reduceMotion) }
             }
             Task {
-                await confirm()
+                do {
+                    try await confirm()
+                } catch {
+                    guard phase == .confirming else { return }
+                    errorMessage = error.localizedDescription
+                    phase = .idle
+                    await buds.bloom(["cancel"], reduceMotion: reduceMotion)
+                    return
+                }
+                guard phase == .confirming else { return }
                 // The check lands on the button first, under the finger, with the success haptic, and the tile
                 // answers a beat later. The beat as a whole is unchanged. The phase stays `.done`, so the card
                 // leaves showing its outcome.
@@ -384,11 +405,14 @@ public struct ConfirmSheet: View {
                 .sensoryFeedback(.impact(flexibility: .rigid), trigger: pastThreshold) { _, past in past }
             } else {
                 content.sheet(isPresented: $isPresented) {
-                    measured
-                        .presentationDetents([.height(cardHeight)])
-                        .presentationCornerRadius(style.cornerRadius)
-                        .presentationDragIndicator(.hidden)
-                        .presentationBackground(style.surface)
+                    ScrollView {
+                        measured
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .presentationDetents([.height(cardHeight), .large])
+                    .presentationCornerRadius(style.cornerRadius)
+                    .presentationDragIndicator(.automatic)
+                    .presentationBackground(style.surface)
                 }
             }
         }

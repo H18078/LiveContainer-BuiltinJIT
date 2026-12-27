@@ -39,6 +39,8 @@ struct LCBuiltInJITSettingsView: View {
     /// has a developer disk image (nil = unknown when answered, before the
     /// first answer statusLoaded is false), and the disk image cache.
     @State private var statusLoaded = false
+    @State private var statusFailed = false
+    @State private var statusRefreshID: UUID? = nil
     @State private var txmPresent: Bool? = nil
     @State private var ddiMounted: Bool? = nil
     @State private var ddiFiles = 0
@@ -53,7 +55,6 @@ struct LCBuiltInJITSettingsView: View {
     @State private var launchDiag: [String] = []
 
     var body: some View {
-        NavigationStack {
             LCPage(spacing: LCTheme.s6) {
                 LCSection(title: "lc.jit.builtin.pairing".loc, footer: pairingFooterText) {
                     LCRowGroup {
@@ -198,10 +199,12 @@ struct LCBuiltInJITSettingsView: View {
             }
             .navigationTitle("lc.jit.builtin.title".loc)
             .navigationBarTitleDisplayMode(.inline)
-        }
         .onAppear {
             pairingImported = LCBuiltInJIT.hasPairing
             launchDiag = (UserDefaults.standard.array(forKey: "LCBuiltInJITDiag") as? [String]) ?? []
+        }
+        .onDisappear {
+            statusRefreshID = nil
         }
         .task {
             await checkTunnel()
@@ -316,12 +319,13 @@ struct LCBuiltInJITSettingsView: View {
 
     private var cacheText: String {
         guard statusLoaded else { return "lc.jit.builtin.checking".loc }
+        if statusFailed { return "lc.jit.builtin.unknown".loc }
         guard ddiFiles > 0 else { return "lc.jit.builtin.cacheNone".loc }
         return "lc.jit.builtin.cacheValue %@".localizeWithFormat(cacheSizeText)
     }
 
     /// The iPhone already has the disk image mounted: nothing to cache.
-    private var cacheNotNeeded: Bool { statusLoaded && ddiMounted == true && ddiFiles == 0 }
+    private var cacheNotNeeded: Bool { statusLoaded && !statusFailed && ddiMounted == true && ddiFiles == 0 }
 
     /// The developer disk image is mounted (or was prepared this launch):
     /// JIT is ready, whichever of the two said so.
@@ -330,7 +334,6 @@ struct LCBuiltInJITSettingsView: View {
     private var prepareTitle: String {
         if preparing { return "lc.jit.builtin.preparing".loc }
         if isReady { return "lc.jit.builtin.recheck".loc }
-        if prepared == true { return "lc.jit.builtin.prepareAgain".loc }
         return "lc.jit.builtin.prepare".loc
     }
 
@@ -345,17 +348,30 @@ struct LCBuiltInJITSettingsView: View {
     }
 
     /// The helper's "status": TXM/SPTM and the developer disk image cache.
+    @MainActor
     private func refreshStatus() {
+        let requestID = UUID()
+        statusRefreshID = requestID
         // The helper call blocks (it waits for the app extension), so it runs
         // off the main actor.
         Task.detached(priority: .userInitiated) {
             let status = LCBuiltInJIT.helperStatusBlocking()
             await MainActor.run {
+                guard statusRefreshID == requestID else { return }
                 statusLoaded = true
-                txmPresent = status?.txmPresent
-                ddiMounted = status?.ddiMounted
-                ddiFiles = status?.ddiFiles ?? 0
-                ddiBytes = status?.ddiBytes ?? 0
+                guard let status else {
+                    statusFailed = true
+                    txmPresent = nil
+                    ddiMounted = nil
+                    ddiFiles = 0
+                    ddiBytes = 0
+                    return
+                }
+                statusFailed = false
+                txmPresent = status.txmPresent
+                ddiMounted = status.ddiMounted
+                ddiFiles = status.ddiFiles
+                ddiBytes = status.ddiBytes
             }
         }
     }

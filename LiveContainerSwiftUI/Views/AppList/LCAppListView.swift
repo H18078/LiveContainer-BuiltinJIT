@@ -12,7 +12,6 @@ import UniformTypeIdentifiers
 class SearchContext: ObservableObject {
     @Published var query: String = ""
     @Published var debouncedQuery: String = ""
-    @Published var isTyping: Bool = false
 
     private var cancellables = Set<AnyCancellable>()
 
@@ -20,11 +19,7 @@ class SearchContext: ObservableObject {
         $query
             .debounce(for: .seconds(0.2), scheduler: DispatchQueue.main)
             .sink { [weak self] value in
-                self?.isTyping = true
                 self?.debouncedQuery = value
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                    self?.isTyping = false
-                }
             }
             .store(in: &cancellables)
     }
@@ -96,7 +91,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
         Binding(get: { gridLayout ? .grid : .list }, set: { gridLayout = ($0 == .grid) })
     }
     
-    @ObservedObject var searchContext: SearchContext = SearchContext()
+    @StateObject private var searchContext = SearchContext()
     var sortedApps: [LCAppModel] {
         return sharedAppSortManager.sortedApps
     }
@@ -303,7 +298,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             cancelTitle: "lc.common.cancel".loc,
             isDestructive: true
         ) {
-            await performUninstall()
+            try await performUninstall()
         }
         .confirmSheet(
             isPresented: deleteDataConfirmShown,
@@ -314,7 +309,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             cancelTitle: "lc.common.no".loc,
             isDestructive: true
         ) {
-            deleteAppData()
+            try deleteAppData()
         }
         // After an uninstall the delete-data sheet follows a beat after the
         // uninstall sheet closed, so the next one is presented on its own.
@@ -1064,11 +1059,10 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             }
             
             try await downloadHelper.download(url: installUrl, to: destinationURL)
-            if downloadHelper.cancelled {
-                return
-            }
             try await installIpaFile(destinationURL)
             try fileManager.removeItem(at: destinationURL)
+        } catch is CancellationError {
+            return
         } catch {
             errorInfo = error.localizedDescription
             errorShow = true
@@ -1083,31 +1077,27 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
     /// The uninstall sheet's confirm: deletes the app's bundle and takes it off
     /// the list. Its data is asked about once the sheet has closed
     /// (`pendingDeleteDataApp`).
-    private func performUninstall() async {
+    private func performUninstall() async throws {
         guard let app = uninstallTarget else { return }
         let containers = app.appInfo.containers
-        do {
-            guard let bundlePath = app.appInfo.bundlePath() else { throw CocoaError(.fileNoSuchFile) }
-            try FileManager.default.removeItem(atPath: bundlePath)
-            await MainActor.run {
-                removeApp(app: app)
-                if !containers.isEmpty { pendingDeleteDataApp = app }
-            }
-        } catch {
-            await MainActor.run {
-                errorInfo = error.localizedDescription
-                errorShow = true
-            }
+        guard let bundlePath = app.appInfo.bundlePath() else { throw CocoaError(.fileNoSuchFile) }
+        try FileManager.default.removeItem(atPath: bundlePath)
+        await MainActor.run {
+            removeApp(app: app)
+            if !containers.isEmpty { pendingDeleteDataApp = app }
         }
     }
 
     /// The delete-data sheet's confirm.
-    private func deleteAppData() {
+    private func deleteAppData() throws {
         guard let app = deleteDataTarget else { return }
         let fileManager = FileManager.default
         for container in app.appInfo.containers {
             let dataUUID = container.folderName
-            try? fileManager.removeItem(at: LCPath.dataPath.appendingPathComponent(dataUUID))
+            let folderURL = LCPath.dataPath.appendingPathComponent(dataUUID)
+            if fileManager.fileExists(atPath: folderURL.path) {
+                try fileManager.removeItem(at: folderURL)
+            }
             LCUtils.removeAppKeychain(dataUUID: dataUUID)
             DataManager.shared.model.appDataFolderNames.removeAll { $0 == dataUUID }
         }
@@ -1248,6 +1238,8 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
         guard let result = await jitAlert.open(), result else {
             clearPendingLaunchSelection()
             UserDefaults.standard.removeObject(forKey: LCBuiltInJIT.pendingKey)
+            UserDefaults.standard.removeObject(forKey: LCBuiltInJIT.scriptKey)
+            UserDefaults.standard.removeObject(forKey: LCBuiltInJIT.askedAtKey)
             enableJITTask.cancel()
             return
         }
@@ -1278,6 +1270,7 @@ struct LCAppListView : View, LCAppBannerDelegate, LCAppModelDelegate {
             return
         }
         UserDefaults.standard.set(LCBuiltInJIT.scriptPayload(perAppBase64: script, appBundlePath: bundlePath), forKey: LCBuiltInJIT.scriptKey)
+        UserDefaults.standard.set(Date.now, forKey: LCBuiltInJIT.askedAtKey)
         UserDefaults.standard.set(true, forKey: LCBuiltInJIT.pendingKey)
         await MainActor.run {
             LCSharedUtils.launchToGuestApp(withClassicMode: classicMode)

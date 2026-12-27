@@ -189,6 +189,7 @@ struct LCTweakFolderView : View {
                     get: { tweakItem.isEnabled },
                     set: { setTweakEnabled(tweakItem: tweakItem, enabled: $0) }
                 ))
+                .accessibilityLabel(tweakItem.displayName)
             }
         }
         .opacity(tweakItem.isEnabled ? 1 : 0.55)
