@@ -210,97 +210,97 @@
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "هل أنت متأكد من الغاء تثبيت %@؟"
+            "value" : "هل أنت متأكد من إلغاء تثبيت %@ وحذف بياناته؟"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sind Sie sicher, dass Sie %@ deinstallieren wollen?"
+            "value" : "Sind Sie sicher, dass Sie %@ deinstallieren und seine Daten löschen wollen?"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Are you sure you want to uninstall %@?"
+            "value" : "Are you sure you want to uninstall %@ and delete its data?"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "¿Seguro que quieres desinstalar %@?"
+            "value" : "¿Seguro que quieres desinstalar %@ y eliminar sus datos?"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Voulez-vous vraiment désinstaller %@ ?"
+            "value" : "Voulez-vous vraiment désinstaller %@ et supprimer ses données ?"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sei sicuro di voler disinstallare %@?"
+            "value" : "Sei sicuro di voler disinstallare %@ ed eliminare i suoi dati?"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "本当に%@をアンインストールしますか？"
+            "value" : "%@をアンインストールし、データも削除しますか？"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@(을)를 제거하시겠습니까?"
+            "value" : "%@(을)를 제거하고 데이터도 삭제하시겠습니까?"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Czy na pewno chcesz odinstalować %@?"
+            "value" : "Czy na pewno chcesz odinstalować %@ i usunąć jego dane?"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tem certeza de que deseja desinstalar %@?"
+            "value" : "Tem certeza de que deseja desinstalar %@ e apagar seus dados?"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Вы действительно хотите удалить %@?"
+            "value" : "Вы действительно хотите удалить %@ и его данные?"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Är du säker på att du vill avinstallera %@?"
+            "value" : "Är du säker på att du vill avinstallera %@ och ta bort dess data?"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@'yı kaldırmak istediğinizden emin misiniz?"
+            "value" : "%@ uygulamasını kaldırmak ve verilerini silmek istediğinizden emin misiniz?"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bạn có chắc muốn xoá %@?"
+            "value" : "Bạn có chắc muốn xoá %@ và dữ liệu của nó?"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "你确定要卸载%@吗？"
+            "value" : "你确定要卸载%@并删除其数据吗？"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "解除安裝%@？"
+            "value" : "您確定要解除安裝%@並刪除其資料嗎？"
           }
         }
       }
@@ -36017,208 +36017,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "適用於沒有自帶腳本的 App。自動（預設）會讀取 App 程式碼：用 brk #0xf00d 要求 JIT 的 App 使用 Universal，用 brk #0x69 的 App 使用 Legacy。Universal / Legacy 則強制指定。在 App 設定裡單獨選擇的腳本優先。Universal 腳本會保持附加：請讓 LiveContainer 保持在前景。"
-          }
-        }
-      }
-    },
-    "lc.jit.builtin.lastLaunch" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "آخر تشغيل عادي"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Letzter Classic-Start"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last Classic Launch"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Último inicio clásico"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dernier lancement classique"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ultimo avvio classico"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前回のクラシック起動"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "마지막 클래식 실행"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ostatnie uruchomienie klasyczne"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Última inicialização clássica"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Последний классический запуск"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Senaste klassiska starten"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Son Klasik Başlatma"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lần khởi chạy cổ điển gần nhất"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上次经典模式启动"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上次經典模式啟動"
-          }
-        }
-      }
-    },
-    "lc.jit.builtin.lastLaunchFooter" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ما سجّله آخر تشغيل عادي بهذا المُمكّن: الفتحة المنخفضة (للتطبيقات التي تطلب منطقة تنفيذ كبيرة) والمصحّح."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Was der letzte Classic-Start mit diesem Enabler protokolliert hat: das niedrige Loch (für Apps, die einen großen ausführbaren Bereich anfordern) und der Debugger."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "What the last classic launch with this enabler logged: the low hole (for apps that ask for a big executable region) and the debugger."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lo que registró el último inicio clásico con este activador: el hueco bajo (para apps que piden una región ejecutable grande) y el depurador."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce que le dernier lancement classique avec cet activateur a journalisé : le trou bas (pour les apps demandant une grande région exécutable) et le débogueur."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ciò che ha registrato l’ultimo avvio classico con questo attivatore: il foro basso (per le app che chiedono una grande area eseguibile) e il debugger."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この有効化ツールでの前回のクラシック起動の記録：低位の穴（大きな実行領域を要求する App 向け）とデバッガ。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 활성화 도구로 마지막 클래식 실행에서 기록한 내용: 낮은 영역의 구멍(큰 실행 영역을 요청하는 앱용)과 디버거."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Co zapisało ostatnie klasyczne uruchomienie z tym włącznikiem: dolna dziura (dla aplikacji proszących o duży region wykonywalny) i debugger."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O que a última inicialização clássica com este ativador registrou: o buraco baixo (para apps que pedem uma grande região executável) e o depurador."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Что записал последний классический запуск с этим активатором: нижняя дыра (для приложений, запрашивающих большой исполняемый регион) и отладчик."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vad den senaste klassiska starten med denna aktiverare loggade: det låga hålet (för appar som ber om en stor körbar region) och felsökaren."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bu etkinleştiriciyle son klasik başlatmanın kaydettikleri: alt boşluk (büyük çalıştırılabilir bölge isteyen uygulamalar için) ve hata ayıklayıcı."
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Những gì lần khởi chạy cổ điển gần nhất với trình kích hoạt này đã ghi: lỗ trống thấp (cho ứng dụng yêu cầu vùng thực thi lớn) và trình gỡ lỗi."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上次用此启用器以经典模式启动时的记录：低区空洞（供请求较大可执行区域的应用使用）和调试器。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上次用此啟用器以經典模式啟動時的記錄：低區空洞（供要求較大可執行區域的 App 使用）和偵錯器。"
           }
         }
       }

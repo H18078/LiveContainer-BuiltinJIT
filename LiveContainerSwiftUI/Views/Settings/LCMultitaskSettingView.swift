@@ -80,22 +80,31 @@ struct LCMultitaskSettingView: View {
             }
 
             LCSection {
-                LCCard {
-                    VStack(alignment: .leading, spacing: LCTheme.s4) {
-                        HStack {
-                            Text("lc.settings.dockWidth".loc)
-                                .font(LCFont.rowTitle)
-                                .foregroundStyle(LCTheme.label)
-                            Spacer()
-                            Text("\(Int(dockWidth))px")
-                                .font(.footnote.monospacedDigit())
-                                .foregroundStyle(LCTheme.secondaryLabel)
+                LCCard(padding: 0) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        VStack(alignment: .leading, spacing: LCTheme.s4) {
+                            HStack {
+                                Text("lc.settings.dockWidth".loc)
+                                    .font(LCFont.rowTitle)
+                                    .foregroundStyle(LCTheme.label)
+                                Spacer()
+                                Text("\(Int(dockWidth))px")
+                                    .font(.footnote.monospacedDigit())
+                                    .foregroundStyle(LCTheme.secondaryLabel)
+                            }
+                            Slider(value: $dockWidth, in: 20...120) {
+                                Text("lc.settings.dockWidth".loc)
+                            }
+                            .tint(LCTheme.accent)
                         }
-                        Slider(value: $dockWidth, in: 20...120) {
-                            Text("lc.settings.dockWidth".loc)
-                        }
-                        .tint(LCTheme.accent)
+                        .padding(.horizontal, LCTheme.cardPadding)
+                        .padding(.top, LCTheme.cardPadding)
+                        .padding(.bottom, LCTheme.s3)
+                        LCDivider(leadingInset: LCTheme.cardPadding)
                         LiquidSwitch("lc.settings.hideCollapsedDock".loc, isOn: $hideCollapsedDock)
+                            .padding(.horizontal, LCTheme.cardPadding)
+                            .padding(.vertical, LCTheme.s3)
+                            .padding(.bottom, LCTheme.s1)
                     }
                 }
             }

@@ -50,10 +50,6 @@ struct LCBuiltInJITSettingsView: View {
     @State private var errorMessage = ""
     @State private var errorShown = false
 
-    /// What LiveContainer's last classic launch with the built-in enabler logged
-    /// (LCBootstrap.m: the low hole and the debugger), shown at the bottom.
-    @State private var launchDiag: [String] = []
-
     var body: some View {
             LCPage(spacing: LCTheme.s6) {
                 LCSection(title: "lc.jit.builtin.pairing".loc, footer: pairingFooterText) {
@@ -180,28 +176,11 @@ struct LCBuiltInJITSettingsView: View {
                     .zIndex(2)
                 }
                 .zIndex(2)
-
-                if !launchDiag.isEmpty {
-                    LCSection(title: "lc.jit.builtin.lastLaunch".loc, footer: "lc.jit.builtin.lastLaunchFooter".loc) {
-                        LCCard {
-                            VStack(alignment: .leading, spacing: 3) {
-                                ForEach(Array(launchDiag.enumerated()), id: \.offset) { _, line in
-                                    Text(line)
-                                        .font(.footnote.monospaced())
-                                        .foregroundStyle(LCTheme.secondaryLabel)
-                                        .textSelection(.enabled)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
-                            }
-                        }
-                    }
-                }
             }
             .navigationTitle("lc.jit.builtin.title".loc)
             .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             pairingImported = LCBuiltInJIT.hasPairing
-            launchDiag = (UserDefaults.standard.array(forKey: "LCBuiltInJITDiag") as? [String]) ?? []
         }
         .onDisappear {
             statusRefreshID = nil
