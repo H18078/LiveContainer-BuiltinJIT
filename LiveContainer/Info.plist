@@ -226,6 +226,8 @@
 		<string>voip</string>
 		<string>processing</string>
 	</array>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.kdt.livecontainer.bgtask.*</string>

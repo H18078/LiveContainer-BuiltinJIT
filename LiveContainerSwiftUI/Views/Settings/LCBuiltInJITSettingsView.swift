@@ -7,6 +7,7 @@
 // section each, with a status icon like the rest of iOS Settings.
 
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct LCBuiltInJITSettingsView: View {
@@ -21,6 +22,9 @@ struct LCBuiltInJITSettingsView: View {
     /// approves LiveContainer in Settings › Developer Mode.
     @State private var selfPairing = false
     @State private var selfPairNote = ""
+    /// What iOS said about the continued-processing task (its progress card is
+    /// the one in the Dynamic Island); empty until it answered.
+    @State private var selfPairHold = ""
     @State private var selfPair: LCSelfPair?
 
     @State private var tunnel: LCBuiltInJIT.Tunnel? = nil
@@ -79,6 +83,19 @@ struct LCBuiltInJITSettingsView: View {
                                 }
                             }
                             .buttonStyle(.plain)
+                            if selfPairing {
+                                LCDivider(leadingInset: LCTheme.cardPadding)
+                                Button {
+                                    openDeveloperModeSettings()
+                                } label: {
+                                    LCRow(
+                                        title: "lc.jit.builtin.openSettings".loc,
+                                        subtitle: "lc.jit.builtin.openSettingsSubtitle".loc,
+                                        systemImage: "gearshape"
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                            }
                         }
                         if pairingImported {
                             LCDivider(leadingInset: LCTheme.cardPadding)
@@ -246,9 +263,11 @@ struct LCBuiltInJITSettingsView: View {
         }
     }
 
-    /// While the on-device pairing runs, its note stands in for the footer.
+    /// While the on-device pairing runs, its note and what iOS said about the
+    /// continued-processing task stand in for the footer.
     private var pairingFooterText: String {
-        selfPairing ? selfPairNote : "lc.jit.builtin.pairingFooter".loc
+        guard selfPairing else { return "lc.jit.builtin.pairingFooter".loc }
+        return [selfPairNote, selfPairHold].filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     private var tunnelStatus: (ok: Bool, unknown: Bool, text: String) {
@@ -408,15 +427,26 @@ struct LCBuiltInJITSettingsView: View {
         }
         selfPairing = true
         selfPairNote = "lc.jit.builtin.selfPairStarting".loc
+        selfPairHold = ""
         let pair = LCSelfPair()
         selfPair = pair
         pair.onPublished = { [self] in
             self.selfPairNote = "lc.jit.builtin.selfPairWaiting".loc
         }
+        pair.onContinued = { [self] running, failure in
+            if running {
+                self.selfPairHold = "lc.jit.builtin.selfPairContinued".loc
+            } else if let failure = failure {
+                self.selfPairHold = "lc.jit.builtin.selfPairShortWindow %@".localizeWithFormat(failure)
+            } else {
+                self.selfPairHold = ""
+            }
+        }
         pair.start { [self] result in
             self.selfPairing = false
             self.selfPair = nil
             self.selfPairNote = ""
+            self.selfPairHold = ""
             switch result {
             case .success(let data):
                 do {
@@ -431,6 +461,27 @@ struct LCBuiltInJITSettingsView: View {
                 break
             case .failure(let failure):
                 self.showError(Self.selfPairMessage(failure))
+            }
+        }
+    }
+
+    /// iOS has no public link to Developer Mode: on iOS 27 every `App-prefs:` page
+    /// link lands on Settings' Apps list, so open the top level (Privacy &
+    /// Security is one tap from there); on older systems try the page links
+    /// first, and fall back to LiveContainer's own page in Settings.
+    private func openDeveloperModeSettings() {
+        let candidates: [String]
+        if #available(iOS 27.0, *) {
+            candidates = ["App-prefs:"]
+        } else {
+            candidates = ["App-prefs:root=Privacy&path=DEVELOPER_MODE", "App-prefs:root=Privacy", "App-prefs:"]
+        }
+        Task { @MainActor in
+            for raw in candidates {
+                if let url = URL(string: raw), await UIApplication.shared.open(url) { return }
+            }
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                await UIApplication.shared.open(url)
             }
         }
     }

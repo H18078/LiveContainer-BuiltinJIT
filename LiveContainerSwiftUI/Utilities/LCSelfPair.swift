@@ -39,6 +39,10 @@ final class LCSelfPair: NSObject, NetServiceDelegate {
     }
 
     var onPublished: (@MainActor () -> Void)?
+    /// Whether iOS runs the continued-processing task, the one whose progress
+    /// the system shows in the Dynamic Island and on the Lock Screen. When it
+    /// doesn't, `failure` says why and only the short background allowance is left.
+    var onContinued: (@MainActor (_ running: Bool, _ failure: String?) -> Void)?
     private var completion: (@MainActor (Result<Data, Failure>) -> Void)?
     private var token: UUID?
     private var timer: Task<Void, Never>?
@@ -60,6 +64,7 @@ final class LCSelfPair: NSObject, NetServiceDelegate {
         // iOS gives an app about half a minute in the background. Going to
         // Settings and finding Developer Mode often takes longer, so ask for the
         // continued processing task (it shows progress and the owner can stop it).
+        hold.onChange = { [weak self] running, failure in self?.onContinued?(running, failure) }
         let extended = hold.begin { [weak self] in self?.finish(id, .failure(.timeout)) }
         deadline = .now + .seconds(LCPairingHold.limit)
         self.completion = completion
@@ -241,6 +246,7 @@ final class LCSelfPair: NSObject, NetServiceDelegate {
 private final class LCPairingHold {
     static let limit = 240
     private var modern: AnyObject?
+    var onChange: (@MainActor (Bool, String?) -> Void)?
 
     var running: Bool {
         if #available(iOS 26.0, *), let modern = modern as? LCPairingHold26 { return modern.running }
@@ -250,9 +256,11 @@ private final class LCPairingHold {
     func begin(expired: @escaping () -> Void) -> Bool {
         if #available(iOS 26.0, *), LCPairingHold26.supportsContinuedProcessing {
             let hold = LCPairingHold26()
+            hold.onChange = onChange
             modern = hold
             return hold.begin(expired: expired)
         }
+        onChange?(false, "BGTaskScheduler.register refused the identifier")
         return false
     }
 
@@ -275,6 +283,7 @@ private final class LCPairingHold26 {
     private var ticking: Task<Void, Never>?
     private var waiting = false
     var running: Bool { task != nil }
+    var onChange: ((Bool, String?) -> Void)?
 
     static var supportsContinuedProcessing: Bool {
         if registered { return true }
@@ -301,13 +310,19 @@ private final class LCPairingHold26 {
         // If iOS declines, the short background allowance still applies and its
         // own expiration ends the attempt.
         DispatchQueue.global(qos: .userInitiated).async {
-            try? BGTaskScheduler.shared.submit(request)
+            do {
+                try BGTaskScheduler.shared.submit(request)
+            } catch {
+                let failure = "\((error as NSError).domain) \((error as NSError).code)"
+                Task { @MainActor in Self.current?.onChange?(false, failure) }
+            }
         }
         return true
     }
 
     private func attach(_ next: BGContinuedProcessingTask) {
         task = next
+        onChange?(true, nil)
         next.progress.totalUnitCount = Int64(LCPairingHold.limit)
         next.expirationHandler = { [weak self] in
             Task { @MainActor in
