@@ -5,6 +5,11 @@ import Intents
 @objc class AppDelegate: UIResponder, UIApplicationDelegate {
         
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? ) -> Bool {
+        // BackgroundTasks needs the on-device pairing's continued-processing
+        // handler registered before launch finishes (Settings > Built-in StikJIT).
+        if #available(iOS 26.0, *) {
+            MainActor.assumeIsolated { LCSelfPair.registerAtLaunch() }
+        }
         application.shortcutItems = nil
         UserDefaults.standard.removeObject(forKey: "LCNeedToAcquireJIT")
         

@@ -45,6 +45,15 @@ final class LCSelfPair: NSObject, NetServiceDelegate {
     var onContinued: (@MainActor (_ running: Bool, _ failure: String?) -> Void)?
     private var completion: (@MainActor (Result<Data, Failure>) -> Void)?
     private var token: UUID?
+
+    /// Call once while the app launches (from didFinishLaunching): BackgroundTasks
+    /// wants every handler registered before launch finishes; asking on the first
+    /// tap came back refused on iOS 27.
+    static func registerAtLaunch() {
+        if #available(iOS 26.0, *) {
+            _ = LCPairingHold26.supportsContinuedProcessing
+        }
+    }
     private var timer: Task<Void, Never>?
     private var deadline: ContinuousClock.Instant = .now
     private var background: UIBackgroundTaskIdentifier = .invalid
@@ -276,7 +285,9 @@ private final class LCPairingHold {
 @MainActor
 private final class LCPairingHold26 {
     private static let identifier = "com.kdt.livecontainer.bgtask.pairing"
-    private static var registered = false
+    /// nil until register() was asked once: asking again after a refusal could
+    /// get the app killed, and the answer can't change within a process.
+    private static var registered: Bool?
     private static weak var current: LCPairingHold26?
     private var task: BGContinuedProcessingTask?
     private var expired: (() -> Void)?
@@ -286,8 +297,8 @@ private final class LCPairingHold26 {
     var onChange: ((Bool, String?) -> Void)?
 
     static var supportsContinuedProcessing: Bool {
-        if registered { return true }
-        registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.identifier, using: .main) { task in
+        if let registered { return registered }
+        let ok = BGTaskScheduler.shared.register(forTaskWithIdentifier: Self.identifier, using: .main) { task in
             MainActor.assumeIsolated {
                 guard let task = task as? BGContinuedProcessingTask, let hold = Self.current, hold.waiting else {
                     task.setTaskCompleted(success: false)
@@ -296,7 +307,8 @@ private final class LCPairingHold26 {
                 hold.attach(task)
             }
         }
-        return registered
+        registered = ok
+        return ok
     }
 
     func begin(expired: @escaping () -> Void) -> Bool {
@@ -309,13 +321,11 @@ private final class LCPairingHold26 {
         request.strategy = .fail
         // If iOS declines, the short background allowance still applies and its
         // own expiration ends the attempt.
-        DispatchQueue.global(qos: .userInitiated).async {
-            do {
-                try BGTaskScheduler.shared.submit(request)
-            } catch {
-                let failure = "\((error as NSError).domain) \((error as NSError).code)"
-                Task { @MainActor in Self.current?.onChange?(false, failure) }
-            }
+        do {
+            try BGTaskScheduler.shared.submit(request)
+        } catch {
+            let failure = "\((error as NSError).domain) \((error as NSError).code)"
+            onChange?(false, failure)
         }
         return true
     }
