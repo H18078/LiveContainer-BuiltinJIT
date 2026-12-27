@@ -152,7 +152,10 @@ public struct ElasticButton: ButtonStyle {
             .animation(pressed ? motion.press : release(motion), value: pressed)
             // The deepen is still part of the press, so it never bounces under the finger: unhurried, with no overshoot.
             .animation(motion.value, value: deep)
-            .simultaneousGesture(tracker)
+            // Do not attach a zero-distance DragGesture to track the finger:
+            // it competes with the Button's own tap gesture (and with an
+            // enclosing ScrollView) and can stop the action from firing.
+            // configuration.isPressed above drives the whole press state.
             .onChange(of: configuration.isPressed) { _, isPressed in
                 down = isPressed
                 holdTask?.cancel()
@@ -208,28 +211,6 @@ public struct ElasticButton: ButtonStyle {
         } else {
             label
         }
-    }
-
-    /// Runs alongside the button's own press so we know where the finger is and how far it has moved. The pull
-    /// tracks the finger directly, never through an animation, so the stretch is under the finger at every frame.
-    private var tracker: some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { value in
-                // Fixed at touch-down and kept through the release, so the button re-expands from where it was pressed.
-                anchor = reduceMotion ? .center : PieceMotion.pressAnchor(touch: value.startLocation, in: size)
-                translation = value.translation
-                let pulled = banded(value.translation)
-                energy = min(hypot(pulled.width, pulled.height) / 15, 1)
-                if !cancelled, hypot(value.translation.width, value.translation.height) > 44 {
-                    cancelled = true
-                    cancelTicks += 1
-                    holdTask?.cancel()
-                    deep = false
-                }
-            }
-            .onEnded { _ in
-                withAnimation(release(PieceMotion(reduceMotion: reduceMotion))) { translation = .zero }
-            }
     }
 
     /// The release. A cancelled press lets go without overshoot, so tearing off reads differently from a tap.

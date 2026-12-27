@@ -201,6 +201,10 @@ public struct Toast: ViewModifier {
                     // animation. It arrives calmly and leaves quicker.
                     .animation(isPresented ? motion.reveal : exitAnimation(motion, distance: exit), value: isPresented)
                 }
+                // The GeometryReader fills the host even while no toast is
+                // shown; without this it can intercept touches meant for the
+                // content underneath (for example a ScrollView).
+                .allowsHitTesting(isPresented)
             }
             .sensoryFeedback(.impact(flexibility: .soft), trigger: commitTick)
             .sensoryFeedback(.impact(weight: .light), trigger: actionTick)

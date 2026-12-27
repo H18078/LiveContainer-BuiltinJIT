@@ -70,27 +70,18 @@ struct LCAppBanner: View {
     // MARK: - Cards
 
     private var listCard: some View {
-        Group {
-            if model.uiIsShared {
-                SwipeActionRow(id: model.bundleIdentifier, trailing: [
-                    .init("lc.tabView.settings".loc, systemImage: "gear", tint: LCTheme.ink) { openSettings() }
-                ], background: LCTheme.surface) {
-                    listCardContent
-                }
-            } else {
-                SwipeActionRow(id: model.bundleIdentifier, trailing: [
-                    .init("lc.tabView.settings".loc, systemImage: "gear", tint: LCTheme.ink) { openSettings() },
-                    .init("lc.appBanner.uninstall".loc, systemImage: "trash", tint: LCTheme.destructive, role: .destructive) {
-                        delegate.requestUninstall(app: model)
-                    }
-                ], background: LCTheme.surface) {
-                    listCardContent
-                }
+        // Keep the list rows free of custom drag gestures: a SwipeActionRow
+        // here made the enclosing ScrollView stop panning on iOS 27. The
+        // context menu still offers Settings and Uninstall.
+        listCardContent
+            .lcCardSurface()
+            .contentShape(RoundedRectangle(cornerRadius: LCTheme.cardRadius, style: .continuous))
+            .onTapGesture(count: 2) { openSettings() }
+            .accessibilityElement(children: .contain)
+            .accessibilityAction(named: Text("lc.tabView.settings".loc)) { openSettings() }
+            .accessibilityAction(named: Text("lc.appBanner.uninstall".loc)) {
+                if !model.uiIsShared { delegate.requestUninstall(app: model) }
             }
-        }
-        .onTapGesture(count: 2) { openSettings() }
-        .accessibilityElement(children: .contain)
-        .accessibilityAction(named: Text("lc.tabView.settings".loc)) { openSettings() }
     }
 
     private var listCardContent: some View {

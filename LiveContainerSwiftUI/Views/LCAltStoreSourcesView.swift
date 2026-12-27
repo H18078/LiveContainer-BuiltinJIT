@@ -758,40 +758,64 @@ private struct ManageSourcesSheet: View {
                 }
                 
                 LCSection(title: "lc.sources.manage.manual".loc) {
-                    VStack(alignment: .leading, spacing: LCTheme.s4) {
-                            FormField(
-                                "lc.sources.addSource".loc,
-                                text: $manualSourceValue,
-                                prompt: "https://example.com/source.json",
-                                leading: Image(systemName: "link"),
-                                error: addError,
-                                textContentType: .URL,
-                                keyboardType: .URL,
-                                submitLabel: .done,
-                                onSubmit: { attemptManualAdd() }
-                            )
-                            .focused($isManualFieldFocused)
-                            .onChange(of: manualSourceValue) { _, _ in
-                                if addError != nil { addError = nil }
-                            }
+                    VStack(alignment: .leading, spacing: LCTheme.s3) {
+                        HStack(spacing: LCTheme.s2) {
+                            Image(systemName: "link")
+                                .foregroundStyle(LCTheme.secondaryLabel)
+                                .accessibilityHidden(true)
+                            TextField("https://example.com/source.json", text: $manualSourceValue)
+                                .font(.body)
+                                .foregroundStyle(LCTheme.label)
+                                .tint(LCTheme.accent)
+                                .textFieldStyle(.plain)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .keyboardType(.URL)
+                                .textContentType(.URL)
+                                .submitLabel(.done)
+                                .focused($isManualFieldFocused)
+                                .onSubmit { attemptManualAdd() }
+                                .accessibilityLabel("lc.sources.addSource".loc)
+                        }
+                        .padding(.horizontal, LCTheme.cardPadding)
+                        .frame(minHeight: 56)
+                        .background(LCTheme.surface, in: RoundedRectangle(cornerRadius: LCTheme.controlRadius, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: LCTheme.controlRadius, style: .continuous)
+                                .strokeBorder(addError == nil ? LCTheme.separator : LCTheme.destructive,
+                                              lineWidth: addError == nil ? 1 : 2)
+                        }
+                        .contentShape(RoundedRectangle(cornerRadius: LCTheme.controlRadius, style: .continuous))
+                        .onChange(of: manualSourceValue) { _, _ in
+                            if addError != nil { addError = nil }
+                        }
 
-                            Button {
-                                attemptManualAdd()
-                            } label: {
-                                HStack(spacing: LCTheme.s2) {
-                                    if isAddingManual {
-                                        ProgressView()
-                                            .tint(LCTheme.onAccent)
-                                    } else {
-                                        Image(systemName: "plus")
-                                    }
-                                    Text("lc.sources.addSource".loc)
+                        if let addError {
+                            Text(addError)
+                                .font(LCFont.caption)
+                                .foregroundStyle(LCTheme.destructive)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        Button(action: attemptManualAdd) {
+                            HStack(spacing: LCTheme.s2) {
+                                if isAddingManual {
+                                    ProgressView()
+                                        .tint(LCTheme.onAccent)
+                                } else {
+                                    Image(systemName: "plus")
                                 }
-                                .font(.body.weight(.semibold))
-                                .frame(maxWidth: .infinity)
+                                Text("lc.sources.addSource".loc)
                             }
-                            .buttonStyle(.elastic(.lcAccent))
-                            .disabled(isAddingManual)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(LCTheme.onAccent)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .background(LCTheme.accent, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+                            .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(isAddingManual)
+                        .opacity(isAddingManual ? 0.65 : 1)
                     }
                 }
             }
