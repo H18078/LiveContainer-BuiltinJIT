@@ -83,61 +83,19 @@ final class LCJITHelper: NSObject, NSExtensionRequestHandling {
         let scriptName = request["script"] as? String ?? "universal"
         #if canImport(StikJIT)
         let chosen = try script(named: scriptName, flag: flagAddress(request), log: log)
-        let attach: (Bool) throws -> String = { skipPrepare in
-            try withPairingFile(request) { pairingURL in
-                let started = Date.now
-                let config = configuration(request, log: log)
-                if skipPrepare {
-                    // The host saw the developer disk image mounted this boot:
-                    // skip StikJIT's probe + image-mounter check and go straight
-                    // to the RSD tunnel and debugger attach.
-                    log("attaching to \(pid) with \(scriptName) (device already prepared)")
-                    try StikJIT.enableJIT(
-                        targetPID: Int32(pid),
-                        pairingFile: pairingURL,
-                        configuration: config,
-                        script: chosen,
-                        progress: { line in log(line) })
-                } else {
-                    log("attaching to \(pid) with \(scriptName)")
-                    try StikJIT.enableJIT(
-                        targetPID: Int32(pid),
-                        pairingFile: pairingURL,
-                        ddiPaths: ddiPaths,
-                        configuration: config,
-                        script: chosen,
-                        preparationProgress: { stage in log("prepare: \(stage)") },
-                        progress: { line in log(line) })
-                }
-                return String(format: "attached, script ended after %.1f s", Date.now.timeIntervalSince(started))
-            }
+        return try withPairingFile(request) { pairingURL in
+            let started = Date.now
+            log("attaching to \(pid) with \(scriptName)")
+            try StikJIT.enableJIT(
+                targetPID: Int32(pid),
+                pairingFile: pairingURL,
+                ddiPaths: ddiPaths,
+                configuration: configuration(request, log: log),
+                script: chosen,
+                preparationProgress: { stage in log("prepare: \(stage)") },
+                progress: { line in log(line) })
+            return String(format: "attached, script ended after %.1f s", Date.now.timeIntervalSince(started))
         }
-        if (request["skipPrepare"] as? Bool) == true {
-            do {
-                return try attach(true)
-            } catch {
-                // A stale hint (the disk image was unmounted) must not stop
-                // the launch: prepare the device and try once more. Script
-                // errors mean the debugger attached, so don't attach twice.
-                let retryable: Bool
-                if let failure = error as? StikJITError {
-                    switch failure {
-                    case .device, .debugProxyUnavailable, .deviceNotReady, .ddiNotMounted:
-                        retryable = true
-                    case .pairingFile, .scriptUnavailable, .ddiDownload, .ddiFilesMissing,
-                         .txmDetectionUnavailable, .customScript, .scriptExecution:
-                        retryable = false
-                    @unknown default:
-                        retryable = false
-                    }
-                } else {
-                    retryable = false
-                }
-                guard retryable else { throw error }
-                log("quick attach failed (\(error.localizedDescription)); preparing the device again")
-            }
-        }
-        return try attach(false)
         #else
         throw LCJITHelperError("this helper was built without StikJIT (Simulator builds have none)")
         #endif

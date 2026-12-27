@@ -14,7 +14,6 @@
 #import "utils.h"
 
 #import <dlfcn.h>
-#import <sys/sysctl.h>
 #import <sys/time.h>
 #import <unistd.h>
 
@@ -278,35 +277,6 @@ static void LCJITStoreResult(NSDictionary *reply, NSString *failure) {
     [defaults synchronize];
 }
 
-/// Identifies this boot: the resolved Remote Pairing port is only safe to reuse
-/// until the iPhone restarts (the listener may get another port then).
-static NSString *LCJITBootID(void) {
-    static NSString *bootID;
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        struct timeval bootTime;
-        size_t size = sizeof(bootTime);
-        int mib[2] = {CTL_KERN, KERN_BOOTTIME};
-        if (sysctl(mib, 2, &bootTime, &size, NULL, 0) == 0) {
-            bootID = [NSString stringWithFormat:@"%lld", (long long)bootTime.tv_sec];
-        }
-    });
-    return bootID;
-}
-
-/// Remembers that the developer disk image was usable on this boot, so the
-/// next launch can skip StikJIT's probe and image-mounter check. The helper
-/// falls back to the full preparation if that hint turns out stale.
-static void LCJITMarkDevicePrepared(void) {
-    NSString *bootID = LCJITBootID();
-    if (!bootID) return;
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    if (![[defaults stringForKey:@"LCBuiltInJITDDIReadyBoot"] isEqualToString:bootID]) {
-        [defaults setObject:bootID forKey:@"LCBuiltInJITDDIReadyBoot"];
-        [defaults synchronize];
-    }
-}
-
 /// The "enable" request for `pid`: pairing bytes from LCJITPairingPath() and
 /// the script ("universal", "legacy" or "js:<base64>"). Nil and `message` set
 /// when there is no pairing file or no helper.
@@ -326,24 +296,11 @@ static NSMutableDictionary *LCJITEnableRequest(pid_t pid, NSString *_Nullable sc
         @"pairing": pairing,
         @"script": script.length ? script : @"universal",
     } mutableCopy];
-    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    NSString *deviceIP = [[defaults stringForKey:@"LCBuiltInJITDeviceIP"]
+    NSString *deviceIP = [[[NSUserDefaults standardUserDefaults] stringForKey:@"LCBuiltInJITDeviceIP"]
                           stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
     if (deviceIP.length) request[@"deviceIP"] = deviceIP;
-    NSString *bootID = LCJITBootID();
-    NSInteger port = [defaults integerForKey:@"LCBuiltInJITPort"];
-    if (port <= 0 || port > 65535) {
-        // Reuse the port LiveContainer resolved this boot, so StikJIT doesn't
-        // have to search Bonjour for it again when every app launches.
-        NSString *savedBoot = [defaults stringForKey:@"LCBuiltInJITResolvedPortBoot"];
-        if (bootID && [savedBoot isEqualToString:bootID]) {
-            port = [defaults integerForKey:@"LCBuiltInJITResolvedPort"];
-        }
-    }
+    NSInteger port = [[NSUserDefaults standardUserDefaults] integerForKey:@"LCBuiltInJITPort"];
     if (port > 0 && port <= 65535) request[@"port"] = @(port);
-    if (bootID && [[defaults stringForKey:@"LCBuiltInJITDDIReadyBoot"] isEqualToString:bootID]) {
-        request[@"skipPrepare"] = @YES;
-    }
     if (lcJITLowHoleFlagAddress) request[@"flag"] = @(lcJITLowHoleFlagAddress);
     return request;
 }
@@ -376,22 +333,16 @@ BOOL LCJITHelperAttach(pid_t pid, NSString *_Nullable script, NSTimeInterval tim
     // goes on when the script continues it.
     NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:timeout];
     while ([deadline timeIntervalSinceNow] > 0) {
-        if (LCJITProcessIsDebugged(pid)) {
-            LCJITMarkDevicePrepared();
-            return YES;
-        }
+        if (LCJITProcessIsDebugged(pid)) return YES;
         @synchronized (token) {
             if (answered && !helperOK) {
                 if (errorMessage) *errorMessage = helperSummary ?: @"The JIT helper failed.";
                 return NO;
             }
         }
-        [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.03]];
+        [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
     }
-    if (LCJITProcessIsDebugged(pid)) {
-        LCJITMarkDevicePrepared();
-        return YES;
-    }
+    if (LCJITProcessIsDebugged(pid)) return YES;
     [call cancelWithReason:@"Timed out waiting for the debugger."];
     NSString *detail = nil;
     @synchronized (token) {
@@ -423,7 +374,6 @@ BOOL LCJITHelperAttachInBackground(pid_t pid, NSString *_Nullable script,
             message = reply ? nil : (failure ?: @"The JIT helper failed.");
         }
         LCJITStoreResult(reply, failure);
-        if (ok) LCJITMarkDevicePrepared();
         // A helper that answered with a failure before attaching leaves
         // LiveProcess.appex waiting for a debugger that will not come: stop it.
         if (!reply || !ok) LCJITCancelMultitask();
@@ -449,7 +399,7 @@ BOOL LCJITWaitForDebugger(NSTimeInterval timeout, NSString *_Nullable *_Nullable
             if (errorMessage) *errorMessage = @"The JIT helper could not be started.";
             return NO;
         }
-        [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
     }
     if (LCJITProcessIsDebugged(getpid())) return YES;
     if (errorMessage) *errorMessage = @"Timed out waiting for the debugger.";

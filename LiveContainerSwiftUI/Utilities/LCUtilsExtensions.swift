@@ -239,7 +239,7 @@ extension LCUtils {
                 onServerMessage?(LCBuiltInJIT.tunnelFailureMessage(tunnel))
                 return false
             }
-            let payload = await LCBuiltInJIT.scriptPayloadAsync(perAppBase64: script, appBundlePath: bundlePath)
+            let payload = LCBuiltInJIT.scriptPayload(perAppBase64: script, appBundlePath: bundlePath)
             UserDefaults.standard.set(payload, forKey: LCBuiltInJIT.scriptKey)
             UserDefaults.standard.set(true, forKey: LCBuiltInJIT.pendingKey)
             let scriptNote = payload.hasPrefix("js:") ? "the app's own script" : payload + ".js"
