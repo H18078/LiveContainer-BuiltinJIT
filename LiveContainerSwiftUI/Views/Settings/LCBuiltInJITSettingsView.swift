@@ -410,11 +410,10 @@ struct LCBuiltInJITSettingsView: View {
         selfPairNote = "lc.jit.builtin.selfPairStarting".loc
         let pair = LCSelfPair()
         selfPair = pair
-        pair.onPublished = { [weak self] in
-            self?.selfPairNote = "lc.jit.builtin.selfPairWaiting".loc
+        pair.onPublished = { [self] in
+            self.selfPairNote = "lc.jit.builtin.selfPairWaiting".loc
         }
-        pair.start { [weak self] result in
-            guard let self else { return }
+        pair.start { [self] result in
             self.selfPairing = false
             self.selfPair = nil
             self.selfPairNote = ""

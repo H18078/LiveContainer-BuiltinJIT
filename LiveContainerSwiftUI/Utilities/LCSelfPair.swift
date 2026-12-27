@@ -145,8 +145,9 @@ final class LCSelfPair: NSObject, NetServiceDelegate {
             self.connection = accepted
             self.stopAdvertising()
             runPairWorker { [weak self] in
-                let result = Result { try host.pair(accepted) }
-                Task { @MainActor [weak self] in self?.finish(id, result) }
+                let outcome: Result<Data, Failure> = Result { try host.pair(accepted) }
+                    .mapError { $0 as? Failure ?? .declined }
+                Task { @MainActor [weak self] in self?.finish(id, outcome) }
             }
         }
         incoming.resume()
@@ -300,7 +301,7 @@ private final class LCPairingHold26 {
         // If iOS declines, the short background allowance still applies and its
         // own expiration ends the attempt.
         DispatchQueue.global(qos: .userInitiated).async {
-            BGTaskScheduler.shared.submitTaskRequest(request) { _ in }
+            try? BGTaskScheduler.shared.submit(request)
         }
         return true
     }
