@@ -599,7 +599,7 @@ struct LCSettingsView: View {
             return
         }
 
-        guard LCSharedUtils.storeCertificate(withData: certificateData, password: certificatePassword) else {
+        guard LCSharedUtils.storeCertificate(with: certificateData, password: certificatePassword) else {
             errorInfo = "lc.settings.saveCertificateError".loc
             errorShow = true
             return
@@ -681,7 +681,7 @@ struct LCSettingsView: View {
         await UIApplication.shared.open(url)
     }
     func onSideStoreCertificateCallback(certificateData: Data, password: String) {
-        guard LCSharedUtils.storeCertificate(withData: certificateData, password: password) else {
+        guard LCSharedUtils.storeCertificate(with: certificateData, password: password) else {
             errorInfo = "lc.settings.saveCertificateError".loc
             errorShow = true
             return
